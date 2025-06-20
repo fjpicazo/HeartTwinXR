@@ -31,6 +31,7 @@ SENIOR-DESIGN-PROJECT/
 │   ├── data/                  # CT scan input and processed data
 │   │   └── obj/               # Exported 3D models (.obj)
 │   ├── model.pt               # MONAI pretrained model
+│   ├── requirements.txt       # Python dependencies
 │   └── server.py              # Python pipeline (give/fetch requests to Unity)
 │
 ├── unity/                     # Unity project (visualization, VR interface)
