@@ -11,6 +11,7 @@ project/
 ├── obj/ # Output folder for generated .obj files
 ├── model/ # (Optional) Folder containing pretrained model files
 ├── main.py # Main script for processing
+├── labels.py # Stores all segmentation labels for naming objects
 └── README.md # You are here
 
 ---
