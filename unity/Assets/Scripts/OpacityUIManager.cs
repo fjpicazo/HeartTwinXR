@@ -81,4 +81,15 @@ public class OpacityUIManager : MonoBehaviour
             });
         }
     }
+
+
+    //resets model to be fully opaque
+    public void ResetAll()
+    {
+        foreach(Transform child in contentPanel.transform)
+        {
+            Slider slider = child.Find("OpacitySlider")?.GetComponent<Slider>();
+            slider.value = 1f; 
+        }
+    }
 }

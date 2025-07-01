@@ -62,6 +62,7 @@
   <ItemGroup>
     <Compile Include="Assets\Scripts\PlayerInputActions.cs" />
     <Compile Include="Assets\Scripts\NewInputPlayerController.cs" />
+    <Compile Include="Assets\Scripts\ResetManager.cs" />
     <Compile Include="Assets\Scripts\InputAndPlayerSwitcher.cs" />
     <Compile Include="Assets\Scripts\OpacityUIManager.cs" />
   </ItemGroup>
