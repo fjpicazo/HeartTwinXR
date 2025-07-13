@@ -1,27 +1,29 @@
-# 🫀 CT Scan to 3D Model Converter
+===========================
+🧠 BACKEND STRUCTURE GUIDE
+===========================
 
-This tool takes a medical CT scan in NIfTI format (`ct.nii.gz`) and converts it into a 3D `.obj` file using a pretrained AI segmentation model and the marching cubes algorithm.
+This backend powers the AI pipeline for our heart segmentation and classification project.
 
----
+---------------------------------
+📁 Directory Overview
+---------------------------------
 
-## 📂 Directory Structure
-project/
+backend/
 │
-├── input/ # Place your ct.nii.gz file here
-├── obj/ # Output folder for generated .obj files
-├── model/ # (Optional) Folder containing pretrained model files
-├── main.py # Main script for processing
-├── labels.py # Stores all segmentation labels for naming objects
-└── README.md # You are here
-
----
-
-## 🚀 How to Use
-
-1. **Place your CT scan in the `input/` folder.**  
-   - It **must** be named: `ct.nii.gz`.
-
-2. **Run the CT_to_OBJ_Converter:**
-
-3.The 3D model will be generated in the obj/ folder as one or more .obj files.
-
+├── datasets/                 # Stores input datasets (not pushed in full to GitHub)
+│   ├── body/                 # TotalSegmentator-compatible body dataset
+│   └── heart/                # Custom heart dataset
+│       ├── Sick/             # Contains sample directories with defect CT scans
+│       └── Normal/           # Contains sample directories with healthy CT scans
+│
+├── models/                   # Trained or preloaded AI models
+│   └── totalSegmentator.pt   # TotalSegmentator model weights (compressed)
+│
+├── objs/                     # Output .obj files from segmentation
+│   ├── body/                 # Full-body structure outputs
+│   └── heart/                # Heart-specific structure outputs
+│
+├── server.py                 # Main orchestrator that integrates segmentation, classification, and conversion
+├── bodySeg.ipynb             # Notebook for full-body segmentation logic
+├── heartSeg.py               # Script for heart-only segmentation logic
+├── README.txt                # This file
