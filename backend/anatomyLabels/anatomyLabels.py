@@ -1,21 +1,4 @@
-import os
-import google.generativeai as genai
-from dotenv import load_dotenv
-
-load_dotenv()
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-
-
-genai.configure(api_key=GEMINI_API_KEY)
-
-
-model = genai.GenerativeModel("gemini-1.5-flash")
-
-response = model.generate_content("Tell me about heart segmentation in MRI.")
-print(response.text)
-
-
-# Stores all segmentation labels for naming outputed object files 
+# segmentation_labels.py
 
 Labels = {
     0: "background",
