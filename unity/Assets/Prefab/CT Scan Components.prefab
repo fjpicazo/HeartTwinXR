@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 7565897758687408585}
   - component: {fileID: 6917111613947206218}
   - component: {fileID: 5010783565677935358}
+  - component: {fileID: 3297274006761489817}
   m_Layer: 0
   m_Name: CT Scan Components
   m_TagString: Untagged
@@ -216,5 +217,17 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 9d831b14d168a764a97499caa445483a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+--- !u!114 &3297274006761489817
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3790931945934835245}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f94af2b60edd0d04ab967d6036d8877e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 

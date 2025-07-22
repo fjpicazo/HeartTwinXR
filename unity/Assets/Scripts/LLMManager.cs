@@ -15,6 +15,13 @@ public class LLMManager : MonoBehaviour
         public string prompt;
     }
 
+    [Serializable]
+    public class ResponseData
+    {
+        public string response;
+    }
+
+
     void Awake()
     {
         if (Instance == null)
@@ -45,14 +52,18 @@ public class LLMManager : MonoBehaviour
         {
             Debug.LogError($"❌ HTTP Error: {request.responseCode} - {request.error}");
             Debug.LogError($"❌ Server Response: {result}");
-
-            // Still pass the response string to UI or callback
-            response?.Invoke(result);
+            response?.Invoke("Error: " + result);
         }
         else
         {
-            Debug.Log($"✅ Response: {result}");
-            response?.Invoke(result);
+            Debug.Log($"✅ Raw JSON: {result}");
+
+            // Deserialize and extract "response" field
+            ResponseData parsed = JsonUtility.FromJson<ResponseData>(result);
+            if (parsed != null && !string.IsNullOrEmpty(parsed.response))
+                response?.Invoke(parsed.response);
+            else
+                response?.Invoke("⚠️ Failed to parse response");
         }
     }
 
