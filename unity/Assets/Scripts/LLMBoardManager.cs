@@ -16,7 +16,7 @@ public class LLMBoardManager : MonoBehaviour
         else Destroy(gameObject);
     }
 
-    public void ShowBoard(string question, string[] followUps)
+    public void ShowBoard(string question, HeartBuddyResponse response)
     {
         if (currentBoard != null)
             Destroy(currentBoard);
