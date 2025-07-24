@@ -60,6 +60,7 @@
     <Analyzer Include="D:\Coding\UnityEditor\6000.0.51f1\Editor\Data\Tools\Unity.SourceGenerators\Unity.UIToolkit.SourceGenerator.dll" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Assets\Scripts\LLMInputHandler.cs" />
     <Compile Include="Assets\Scripts\PlayerInputActions.cs" />
     <Compile Include="Assets\Scripts\NewInputPlayerController.cs" />
     <Compile Include="Assets\Scripts\OrganLibraryManager.cs" />

@@ -112,6 +112,34 @@
                     "isPartOfComposite": false
                 }
             ]
+        },
+        {
+            "name": "XR",
+            "id": "005668b3-705d-428e-a554-9df3c9e25adb",
+            "actions": [
+                {
+                    "name": "OpenLLM",
+                    "type": "Button",
+                    "id": "c91f2924-6512-4936-affc-a838e48c7154",
+                    "expectedControlType": "",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                }
+            ],
+            "bindings": [
+                {
+                    "name": "",
+                    "id": "c5a34a56-867f-4281-9f22-ab58bf0a47dc",
+                    "path": "<XRController>{RightHand}/secondaryButton",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "OpenLLM",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                }
+            ]
         }
     ],
     "controlSchemes": []

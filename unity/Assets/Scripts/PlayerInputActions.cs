@@ -198,6 +198,34 @@ public partial class @PlayerInputActions: IInputActionCollection2, IDisposable
                     ""isPartOfComposite"": false
                 }
             ]
+        },
+        {
+            ""name"": ""XR"",
+            ""id"": ""005668b3-705d-428e-a554-9df3c9e25adb"",
+            ""actions"": [
+                {
+                    ""name"": ""OpenLLM"",
+                    ""type"": ""Button"",
+                    ""id"": ""c91f2924-6512-4936-affc-a838e48c7154"",
+                    ""expectedControlType"": """",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false
+                }
+            ],
+            ""bindings"": [
+                {
+                    ""name"": """",
+                    ""id"": ""c5a34a56-867f-4281-9f22-ab58bf0a47dc"",
+                    ""path"": ""<XRController>{RightHand}/secondaryButton"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": """",
+                    ""action"": ""OpenLLM"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
+                }
+            ]
         }
     ],
     ""controlSchemes"": []
@@ -207,11 +235,15 @@ public partial class @PlayerInputActions: IInputActionCollection2, IDisposable
         m_Player_Move = m_Player.FindAction("Move", throwIfNotFound: true);
         m_Player_Look = m_Player.FindAction("Look", throwIfNotFound: true);
         m_Player_Jump = m_Player.FindAction("Jump", throwIfNotFound: true);
+        // XR
+        m_XR = asset.FindActionMap("XR", throwIfNotFound: true);
+        m_XR_OpenLLM = m_XR.FindAction("OpenLLM", throwIfNotFound: true);
     }
 
     ~@PlayerInputActions()
     {
         UnityEngine.Debug.Assert(!m_Player.enabled, "This will cause a leak and performance issues, PlayerInputActions.Player.Disable() has not been called.");
+        UnityEngine.Debug.Assert(!m_XR.enabled, "This will cause a leak and performance issues, PlayerInputActions.XR.Disable() has not been called.");
     }
 
     /// <summary>
@@ -401,6 +433,102 @@ public partial class @PlayerInputActions: IInputActionCollection2, IDisposable
     /// Provides a new <see cref="PlayerActions" /> instance referencing this action map.
     /// </summary>
     public PlayerActions @Player => new PlayerActions(this);
+
+    // XR
+    private readonly InputActionMap m_XR;
+    private List<IXRActions> m_XRActionsCallbackInterfaces = new List<IXRActions>();
+    private readonly InputAction m_XR_OpenLLM;
+    /// <summary>
+    /// Provides access to input actions defined in input action map "XR".
+    /// </summary>
+    public struct XRActions
+    {
+        private @PlayerInputActions m_Wrapper;
+
+        /// <summary>
+        /// Construct a new instance of the input action map wrapper class.
+        /// </summary>
+        public XRActions(@PlayerInputActions wrapper) { m_Wrapper = wrapper; }
+        /// <summary>
+        /// Provides access to the underlying input action "XR/OpenLLM".
+        /// </summary>
+        public InputAction @OpenLLM => m_Wrapper.m_XR_OpenLLM;
+        /// <summary>
+        /// Provides access to the underlying input action map instance.
+        /// </summary>
+        public InputActionMap Get() { return m_Wrapper.m_XR; }
+        /// <inheritdoc cref="UnityEngine.InputSystem.InputActionMap.Enable()" />
+        public void Enable() { Get().Enable(); }
+        /// <inheritdoc cref="UnityEngine.InputSystem.InputActionMap.Disable()" />
+        public void Disable() { Get().Disable(); }
+        /// <inheritdoc cref="UnityEngine.InputSystem.InputActionMap.enabled" />
+        public bool enabled => Get().enabled;
+        /// <summary>
+        /// Implicitly converts an <see ref="XRActions" /> to an <see ref="InputActionMap" /> instance.
+        /// </summary>
+        public static implicit operator InputActionMap(XRActions set) { return set.Get(); }
+        /// <summary>
+        /// Adds <see cref="InputAction.started"/>, <see cref="InputAction.performed"/> and <see cref="InputAction.canceled"/> callbacks provided via <param cref="instance" /> on all input actions contained in this map.
+        /// </summary>
+        /// <param name="instance">Callback instance.</param>
+        /// <remarks>
+        /// If <paramref name="instance" /> is <c>null</c> or <paramref name="instance"/> have already been added this method does nothing.
+        /// </remarks>
+        /// <seealso cref="XRActions" />
+        public void AddCallbacks(IXRActions instance)
+        {
+            if (instance == null || m_Wrapper.m_XRActionsCallbackInterfaces.Contains(instance)) return;
+            m_Wrapper.m_XRActionsCallbackInterfaces.Add(instance);
+            @OpenLLM.started += instance.OnOpenLLM;
+            @OpenLLM.performed += instance.OnOpenLLM;
+            @OpenLLM.canceled += instance.OnOpenLLM;
+        }
+
+        /// <summary>
+        /// Removes <see cref="InputAction.started"/>, <see cref="InputAction.performed"/> and <see cref="InputAction.canceled"/> callbacks provided via <param cref="instance" /> on all input actions contained in this map.
+        /// </summary>
+        /// <remarks>
+        /// Calling this method when <paramref name="instance" /> have not previously been registered has no side-effects.
+        /// </remarks>
+        /// <seealso cref="XRActions" />
+        private void UnregisterCallbacks(IXRActions instance)
+        {
+            @OpenLLM.started -= instance.OnOpenLLM;
+            @OpenLLM.performed -= instance.OnOpenLLM;
+            @OpenLLM.canceled -= instance.OnOpenLLM;
+        }
+
+        /// <summary>
+        /// Unregisters <param cref="instance" /> and unregisters all input action callbacks via <see cref="XRActions.UnregisterCallbacks(IXRActions)" />.
+        /// </summary>
+        /// <seealso cref="XRActions.UnregisterCallbacks(IXRActions)" />
+        public void RemoveCallbacks(IXRActions instance)
+        {
+            if (m_Wrapper.m_XRActionsCallbackInterfaces.Remove(instance))
+                UnregisterCallbacks(instance);
+        }
+
+        /// <summary>
+        /// Replaces all existing callback instances and previously registered input action callbacks associated with them with callbacks provided via <param cref="instance" />.
+        /// </summary>
+        /// <remarks>
+        /// If <paramref name="instance" /> is <c>null</c>, calling this method will only unregister all existing callbacks but not register any new callbacks.
+        /// </remarks>
+        /// <seealso cref="XRActions.AddCallbacks(IXRActions)" />
+        /// <seealso cref="XRActions.RemoveCallbacks(IXRActions)" />
+        /// <seealso cref="XRActions.UnregisterCallbacks(IXRActions)" />
+        public void SetCallbacks(IXRActions instance)
+        {
+            foreach (var item in m_Wrapper.m_XRActionsCallbackInterfaces)
+                UnregisterCallbacks(item);
+            m_Wrapper.m_XRActionsCallbackInterfaces.Clear();
+            AddCallbacks(instance);
+        }
+    }
+    /// <summary>
+    /// Provides a new <see cref="XRActions" /> instance referencing this action map.
+    /// </summary>
+    public XRActions @XR => new XRActions(this);
     /// <summary>
     /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "Player" which allows adding and removing callbacks.
     /// </summary>
@@ -429,5 +557,20 @@ public partial class @PlayerInputActions: IInputActionCollection2, IDisposable
         /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
         /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
         void OnJump(InputAction.CallbackContext context);
+    }
+    /// <summary>
+    /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "XR" which allows adding and removing callbacks.
+    /// </summary>
+    /// <seealso cref="XRActions.AddCallbacks(IXRActions)" />
+    /// <seealso cref="XRActions.RemoveCallbacks(IXRActions)" />
+    public interface IXRActions
+    {
+        /// <summary>
+        /// Method invoked when associated input action "OpenLLM" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+        /// </summary>
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+        void OnOpenLLM(InputAction.CallbackContext context);
     }
 }
