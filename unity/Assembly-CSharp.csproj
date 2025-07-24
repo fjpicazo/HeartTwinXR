@@ -62,11 +62,16 @@
   <ItemGroup>
     <Compile Include="Assets\Scripts\PlayerInputActions.cs" />
     <Compile Include="Assets\Scripts\NewInputPlayerController.cs" />
+    <Compile Include="Assets\Scripts\OrganLibraryManager.cs" />
+    <Compile Include="Assets\Scripts\Organlibrary\OrganGroupData.cs" />
+    <Compile Include="Assets\Scripts\Organlibrary\OrganLibraryData.cs" />
     <Compile Include="Assets\Scripts\VR_Or_PC_Player_Switcher\InputAndPlayerSwitcher.cs" />
     <Compile Include="Assets\Scripts\LLMClickable.cs" />
     <Compile Include="Assets\Scripts\VR_Or_PC_Player_Switcher\CanvasCameraAssigner.cs" />
     <Compile Include="Assets\Scripts\ResetManager.cs" />
     <Compile Include="Assets\Scripts\MaintainGrabOffset.cs" />
+    <Compile Include="Assets\Scripts\Organlibrary\OrganDataReference.cs" />
+    <Compile Include="Assets\Scripts\Organlibrary\OrganPartData.cs" />
     <Compile Include="Assets\Scripts\LLMBoardUI.cs" />
     <Compile Include="Assets\Scripts\LLMBoardCloser.cs" />
     <Compile Include="Assets\Scripts\LLMBoardManager.cs" />
