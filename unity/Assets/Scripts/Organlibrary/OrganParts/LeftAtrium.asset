@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: LeftAtrium
   m_EditorClassIdentifier: 
   organPartName: HeartAtriumLeft
-  organPartPrefab: {fileID: 3286697107214679206, guid: 0dcc9ae3e1f657c44a4a53bd6eded1dc, type: 3}
+  organPartPrefab: {fileID: 125253355010574720, guid: 63c72821213104bcb84d6b715a57b756, type: 3}
   description: Left Atrium

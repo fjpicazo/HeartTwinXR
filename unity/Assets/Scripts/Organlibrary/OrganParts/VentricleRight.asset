@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: VentricleRight
   m_EditorClassIdentifier: 
   organPartName: Ventricle Right
-  organPartPrefab: {fileID: 7517867601904772351, guid: 6c10578b3adcb7844a0514c35b2b00fd, type: 3}
+  organPartPrefab: {fileID: 919132149155446097, guid: f179099ea947a43c6a92545465cbf44f, type: 3}
   description: this is the hearts right ventricle
