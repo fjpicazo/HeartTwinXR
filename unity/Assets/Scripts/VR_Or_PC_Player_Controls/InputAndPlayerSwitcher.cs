@@ -71,7 +71,7 @@ public class InputAndPlayerSwitcher : MonoBehaviour
     {
         vrPlayer?.SetActive(true);
         pcPlayer?.SetActive(false);
-
+        CameraProxy.Instance.assignedCamera = vrPlayer?.GetComponentInChildren<Camera>(true);
         ToggleAudioListeners(vrPlayer, pcPlayer);
 
         if (xrInputModule != null) xrInputModule.enabled = true;
@@ -82,7 +82,7 @@ public class InputAndPlayerSwitcher : MonoBehaviour
     {
         vrPlayer?.SetActive(false);
         pcPlayer?.SetActive(true);
-
+        CameraProxy.Instance.assignedCamera = pcPlayer?.GetComponentInChildren<Camera>(true);
         ToggleAudioListeners(pcPlayer, vrPlayer);
 
         if (xrInputModule != null) xrInputModule.enabled = false;

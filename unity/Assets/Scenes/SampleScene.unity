@@ -438,7 +438,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 063372de3d6bb4c499af55d3e427330a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  cameraProxy: {fileID: 517115444}
 --- !u!1 &330585543
 GameObject:
   m_ObjectHideFlags: 0
@@ -951,7 +950,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 33158c194f24ac84d898d12cf529682d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  assignedCamera: {fileID: 330585545}
+  assignedCamera: {fileID: 1261523258}
 --- !u!4 &517115445
 Transform:
   m_ObjectHideFlags: 0
@@ -1218,7 +1217,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 063372de3d6bb4c499af55d3e427330a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  cameraProxy: {fileID: 517115444}
 --- !u!114 &736319573
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4174,7 +4172,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 063372de3d6bb4c499af55d3e427330a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  cameraProxy: {fileID: 517115444}
 --- !u!1 &2078944299
 GameObject:
   m_ObjectHideFlags: 0
