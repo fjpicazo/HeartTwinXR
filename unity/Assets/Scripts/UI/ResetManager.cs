@@ -4,6 +4,7 @@ public class ResetManager : MonoBehaviour
 {
     public GameObject targetFolder;
     public OpacityUIManager opacityManager;
+    public ZoomManager ZoomManager;
 
 
     public void ResetAll()
@@ -18,5 +19,8 @@ public class ResetManager : MonoBehaviour
         // Reset opacity via manager
         if (opacityManager != null)
             opacityManager.ResetAll();
+
+        if (ZoomManager != null)
+            ZoomManager.ResetScale();
     }
 }
