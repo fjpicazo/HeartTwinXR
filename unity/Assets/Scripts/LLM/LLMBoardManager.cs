@@ -1,3 +1,4 @@
+using UnityEditor.Compilation;
 using UnityEngine;
 
 public class LLMBoardManager : MonoBehaviour
@@ -7,7 +8,6 @@ public class LLMBoardManager : MonoBehaviour
     [Header("LLM Board Setup")]
     public GameObject boardPrefab; // Assign your board prefab in Inspector
     public float distanceFromCamera = 1.5f;
-
     private GameObject currentBoard;
 
     void Awake()
@@ -51,5 +51,26 @@ public class LLMBoardManager : MonoBehaviour
             currentBoard = null;
         }
     }
+
+    public void StartVoiceInput()
+    {
+        AudioRecordingManager.Instance.startRecording();
+    }
+
+    public void EndVoiceInput()
+    {
+        byte[] audioData = AudioRecordingManager.Instance.StopRecording();
+        if (audioData != null)
+        {
+            // Send audio data to LLM
+            LLMManager.Instance.AskLLMWithAudio(audioData, currentBoard.GetComponent<LLMBoardUI>().SetBoardFields);
+        }
+        else
+        {
+            Debug.Log("No audio data recorded.");
+        }
+    }
+
+   
 }
     

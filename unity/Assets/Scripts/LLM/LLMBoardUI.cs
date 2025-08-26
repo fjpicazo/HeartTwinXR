@@ -1,13 +1,15 @@
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro; 
+using TMPro;
 public class LLMBoardUI : MonoBehaviour
 {
     public TextMeshProUGUI questionText;
     public TextMeshProUGUI answerText;
     public RectTransform viewportContent; // Reference to the content window so that it can be resized based on the answer length
     public Button[] followUpButtons;
-    
+    public Button startRecordingButton;
+    public Button stopRecordingButton;
+
 
     public void SetContent(string question, string[] followUps)
     {
@@ -29,13 +31,28 @@ public class LLMBoardUI : MonoBehaviour
             }
         }
         // Call the LLMManager to get the answer
-        LLMManager.Instance.AskLLM(question, SetAnswer);
+        LLMManager.Instance.AskLLMWithText(question, SetBoardFields);
     }
 
-    private void SetAnswer(string answer)
+    public void SetBoardFields(string question, string answer)
     {
-        answerText.text = answer;
+        if (questionText != null)
+            questionText.text = question;
+        if (answerText != null)
+            answerText.text = answer;
     }
 
-  
+    public void StartVoiceInput()
+    {
+        startRecordingButton.gameObject.SetActive(false);
+        stopRecordingButton.gameObject.SetActive(true);
+        LLMBoardManager.Instance.StartVoiceInput();
+    }
+
+    public void EndVoiceInput()
+    {
+        startRecordingButton.gameObject.SetActive(true);
+        stopRecordingButton.gameObject.SetActive(false);
+        LLMBoardManager.Instance.EndVoiceInput();
+    }
 }
