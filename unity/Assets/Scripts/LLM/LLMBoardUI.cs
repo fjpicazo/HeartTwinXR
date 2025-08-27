@@ -3,8 +3,7 @@ using UnityEngine.UI;
 using TMPro;
 public class LLMBoardUI : MonoBehaviour
 {
-    public TextMeshProUGUI questionText;
-    public TextMeshProUGUI answerText;
+    public GameObject QaPanelPrefab;
     public RectTransform viewportContent; // Reference to the content window so that it can be resized based on the answer length
     public Button[] followUpButtons;
     public Button startRecordingButton;
@@ -13,9 +12,7 @@ public class LLMBoardUI : MonoBehaviour
 
     public void SetContent(string question, string[] followUps)
     {
-        questionText.text = question;
-        answerText.text = " Loading...";
-
+        // fills in the follow up quesiton buttons and sets their click listeners
         for (int i = 0; i < followUpButtons.Length; i++)
         {
             if (i < followUps.Length)
@@ -30,11 +27,21 @@ public class LLMBoardUI : MonoBehaviour
                 followUpButtons[i].gameObject.SetActive(false);
             }
         }
-        // Call the LLMManager to get the answer
-        LLMManager.Instance.AskLLMWithText(question, SetBoardFields);
+
+        // Add a new Q&A panel for the main question
+        GameObject panelInstance = addQaPanel(question);
+        TextMeshProUGUI questionText = panelInstance.transform.Find("LLMQuestion").GetComponent<TextMeshProUGUI>();
+        TextMeshProUGUI answerText = panelInstance.transform.Find("LLMResponse").GetComponent<TextMeshProUGUI>();
+
+
+        // Call the LLMManager to get the answer and update the panel when the response is received
+        LLMManager.Instance.AskLLMWithText(question, (string question, string response) =>
+        {
+            SetBoardFields(question, response, questionText, answerText);
+        });
     }
 
-    public void SetBoardFields(string question, string answer)
+    public void SetBoardFields(string question, string answer, TextMeshProUGUI questionText, TextMeshProUGUI answerText)
     {
         if (questionText != null)
             questionText.text = question;
@@ -54,5 +61,19 @@ public class LLMBoardUI : MonoBehaviour
         startRecordingButton.gameObject.SetActive(true);
         stopRecordingButton.gameObject.SetActive(false);
         LLMBoardManager.Instance.EndVoiceInput();
+    }
+
+    //adds a Qa panel to the board and returns a reference to it so that it can be updated later
+    //makes the question text "question" and the answer text "Loading..." by default
+    public GameObject addQaPanel(string question = "")
+    {
+        // Spawn a new Qa panel under viewportContent
+        GameObject panelInstance = Instantiate(QaPanelPrefab, viewportContent);
+        // Get references to the text components in the instantiated panel
+        TextMeshProUGUI questionText = panelInstance.transform.Find("LLMQuestion").GetComponent<TextMeshProUGUI>();
+        TextMeshProUGUI answerText = panelInstance.transform.Find("LLMResponse").GetComponent<TextMeshProUGUI>();
+        questionText.text = question;
+        answerText.text = "Loading...";
+        return panelInstance;
     }
 }

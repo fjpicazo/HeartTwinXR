@@ -1,5 +1,6 @@
 using UnityEditor.Compilation;
 using UnityEngine;
+using TMPro;
 
 public class LLMBoardManager : MonoBehaviour
 {
@@ -18,18 +19,24 @@ public class LLMBoardManager : MonoBehaviour
 
     public void ShowBoard(string question, string[] followUps)
     {
-        if (currentBoard != null)
-            Destroy(currentBoard);
+        if (currentBoard == null)
+        {
+            // First time: spawn the board
+            Vector3 spawnPos = Camera.main.transform.position + Camera.main.transform.forward * distanceFromCamera;
+            Quaternion spawnRot = Quaternion.LookRotation(Camera.main.transform.forward);
 
-        // Spawn in front of the camera
-        Vector3 spawnPos = Camera.main.transform.position + Camera.main.transform.forward * distanceFromCamera;
-        Quaternion spawnRot = Quaternion.LookRotation(Camera.main.transform.forward);
+            currentBoard = Instantiate(boardPrefab, spawnPos, spawnRot);
+        }
+        else
+        {
+            // Just reactivate and move it in front of the camera
+            currentBoard.SetActive(true);
+            currentBoard.transform.position = Camera.main.transform.position + Camera.main.transform.forward * distanceFromCamera;
+            currentBoard.transform.rotation = Quaternion.LookRotation(Camera.main.transform.forward);
+        }
 
-        currentBoard = Instantiate(boardPrefab, spawnPos, spawnRot);
+        // Update contents
         currentBoard.GetComponent<LLMBoardUI>().SetContent(question, followUps);
-
-
-
     }
 
     /// Optional: called when clicking follow-up button
@@ -46,10 +53,7 @@ public class LLMBoardManager : MonoBehaviour
     public void CloseBoard()
     {
         if (currentBoard != null)
-        {
-            Destroy(currentBoard);
-            currentBoard = null;
-        }
+            currentBoard.SetActive(false); // Hide instead of destroying
     }
 
     public void StartVoiceInput()
@@ -62,8 +66,16 @@ public class LLMBoardManager : MonoBehaviour
         byte[] audioData = AudioRecordingManager.Instance.StopRecording();
         if (audioData != null)
         {
-            // Send audio data to LLM
-            LLMManager.Instance.AskLLMWithAudio(audioData, currentBoard.GetComponent<LLMBoardUI>().SetBoardFields);
+            //Create new Q&A panel for this interaction 
+            GameObject QaPanel = currentBoard.GetComponent<LLMBoardUI>().addQaPanel();
+            TextMeshProUGUI questionText = QaPanel.transform.Find("LLMQuestion").GetComponent<TextMeshProUGUI>();
+            TextMeshProUGUI answerText = QaPanel.transform.Find("LLMResponse").GetComponent<TextMeshProUGUI>();
+
+            // Send audio data to LLM and update previously created panel when response comes back 
+            LLMManager.Instance.AskLLMWithAudio(audioData, (string question, string response) =>
+            {
+                currentBoard.GetComponent<LLMBoardUI>().SetBoardFields(question, response, questionText, answerText);
+            });
         }
         else
         {
