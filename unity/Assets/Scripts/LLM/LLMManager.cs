@@ -86,7 +86,7 @@ public class LLMManager : MonoBehaviour
             }
             else
             {
-                Debug.LogError("❌ Failed to parse JSON or 'response' field is empty");
+                Debug.Log("❌ Failed to parse JSON or 'response' field is empty");
                 response?.Invoke(null, "Error: Invalid response format");
             }
         }

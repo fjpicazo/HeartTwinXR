@@ -37,17 +37,18 @@ public class LLMBoardUI : MonoBehaviour
 
 
         // Call the LLMManager to get the answer and update the panel when the response is received
-        LLMManager.Instance.AskLLMWithText(question, (string question, string response) =>
+        LLMManager.Instance.AskLLMWithText(question, (string q, string r) =>
         {
-            SetBoardFields(question, response, questionText, answerText);
+            SetBoardFields(q, r, questionText, answerText);
         });
     }
 
     public void SetBoardFields(string question, string answer, TextMeshProUGUI questionText, TextMeshProUGUI answerText)
     {
-        if (questionText != null)
+        Debug.LogError(question);
+        if (questionText != null && !string.IsNullOrEmpty(question))
             questionText.text = question;
-        if (answerText != null)
+        if (answerText != null && !string.IsNullOrEmpty(answer))
             answerText.text = answer;
     }
 
