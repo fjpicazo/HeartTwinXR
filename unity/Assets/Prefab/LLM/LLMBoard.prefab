@@ -178,7 +178,7 @@ MonoBehaviour:
   m_FallbackScreenDPI: 96
   m_DefaultSpriteDPI: 96
   m_DynamicPixelsPerUnit: 1
-  m_PresetInfoIsWorld: 0
+  m_PresetInfoIsWorld: 1
 --- !u!114 &2499559056889853778
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1076,7 +1076,7 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 1914869406826114601}
   m_HandleRect: {fileID: 2772428615907245442}
   m_Direction: 2
-  m_Value: 1
+  m_Value: 0
   m_Size: 0.9999913
   m_NumberOfSteps: 0
   m_OnValueChanged:
@@ -1732,7 +1732,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: -0.010009766, y: 0.005203247}
+  m_AnchoredPosition: {x: -0.010009766, y: 0.0021514893}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &1588629676421457412
