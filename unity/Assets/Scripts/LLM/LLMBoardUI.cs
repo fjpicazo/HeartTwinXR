@@ -5,6 +5,7 @@ public class LLMBoardUI : MonoBehaviour
 {
     public GameObject QaPanelPrefab;
     public RectTransform viewportContent; // Reference to the content window so that it can be resized based on the answer length
+    public ScrollRect scrollRect; // Reference to the scroll rect so that it can be scrolled to bottom when a new panel is added
     public Button[] followUpButtons;
     public Button startRecordingButton;
     public Button stopRecordingButton;
@@ -50,6 +51,8 @@ public class LLMBoardUI : MonoBehaviour
             questionText.text = question;
         if (answerText != null && !string.IsNullOrEmpty(answer))
             answerText.text = answer;
+
+        
     }
 
     public void StartVoiceInput()
@@ -77,6 +80,19 @@ public class LLMBoardUI : MonoBehaviour
         TextMeshProUGUI answerText = panelInstance.transform.Find("LLMResponse").GetComponent<TextMeshProUGUI>();
         questionText.text = question;
         answerText.text = "Loading...";
+
+
+        LayoutRebuilder.ForceRebuildLayoutImmediate(viewportContent);
+        Canvas.ForceUpdateCanvases();
+        // Get the height of the new panel amd viewport to adjust padding
+        float panelHeight = panelInstance.GetComponent<RectTransform>().rect.height;
+        float viewportHeight = scrollRect.viewport.rect.height;
+
+        VerticalLayoutGroup layout = viewportContent.GetComponent<VerticalLayoutGroup>();
+        layout.padding.bottom = Mathf.FloorToInt(viewportHeight - panelHeight); 
+
+        scrollRect.verticalNormalizedPosition = 0f; // Scroll to bottom to show the new panel
+      
         return panelInstance;
     }
 }

@@ -178,7 +178,7 @@ MonoBehaviour:
   m_FallbackScreenDPI: 96
   m_DefaultSpriteDPI: 96
   m_DynamicPixelsPerUnit: 1
-  m_PresetInfoIsWorld: 1
+  m_PresetInfoIsWorld: 0
 --- !u!114 &2499559056889853778
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -241,6 +241,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   QaPanelPrefab: {fileID: 1048964847433439610, guid: b0040613ad5dfdd4698383f8c22dbc4b, type: 3}
   viewportContent: {fileID: 8367218402009987563}
+  scrollRect: {fileID: 8029181618977231537}
   followUpButtons:
   - {fileID: 1761840938605458972}
   - {fileID: 1336296247162599236}
@@ -1765,7 +1766,7 @@ MonoBehaviour:
     m_Left: 0
     m_Right: 0
     m_Top: 0
-    m_Bottom: 0
+    m_Bottom: 260
   m_ChildAlignment: 0
   m_Spacing: 0
   m_ChildForceExpandWidth: 0
