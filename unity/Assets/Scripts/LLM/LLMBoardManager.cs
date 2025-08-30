@@ -39,16 +39,6 @@ public class LLMBoardManager : MonoBehaviour
         currentBoard.GetComponent<LLMBoardUI>().SetContent(question, followUps);
     }
 
-    /// Optional: called when clicking follow-up button
-    public void AskFollowUp(string question)
-    {
-        // You can replace this with actual backend call
-        Debug.Log("Follow-up clicked: " + question);
-        // Fake test response
-        ShowBoard(question, new string[] {
-            "Another question?", "And another?"
-        });
-    }
 
     public void CloseBoard()
     {

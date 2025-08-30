@@ -19,8 +19,10 @@ public class LLMBoardUI : MonoBehaviour
             {
                 followUpButtons[i].gameObject.SetActive(true);
                 followUpButtons[i].GetComponentInChildren<TextMeshProUGUI>().text = followUps[i];
-                int index = i; // Capture the current index for the button click event
-                followUpButtons[i].onClick.AddListener(() => LLMBoardManager.Instance.AskFollowUp(followUps[index]));
+                int index = i; // capture i safely for this iteration
+                //removes also previous listeners, so it only activates the new one
+                followUpButtons[i].onClick.RemoveAllListeners();
+                followUpButtons[i].onClick.AddListener(() => SetContent(followUps[index], new string[] { "Another question?", "And another?" })); 
             }
             else
             {
