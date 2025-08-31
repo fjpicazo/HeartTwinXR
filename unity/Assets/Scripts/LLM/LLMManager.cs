@@ -19,7 +19,7 @@ public class LLMManager : MonoBehaviour
     [Serializable]
     public class ResponseData
     {
-        public string question;
+        public string transcript;
         public string response;
         public string followUp1;
         public string followUp2;
@@ -84,7 +84,7 @@ public class LLMManager : MonoBehaviour
             ResponseData parsed = JsonUtility.FromJson<ResponseData>(result);
             if (parsed != null && !string.IsNullOrEmpty(parsed.response))
             {
-                response?.Invoke(parsed.question, parsed.response, parsed.followUp1, parsed.followUp2);
+                response?.Invoke(parsed.transcript, parsed.response, parsed.followUp1, parsed.followUp2);
             }
             else
             {

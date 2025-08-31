@@ -45,10 +45,9 @@ def ask_heart_buddy():
         "You are Heart Buddy – an AI assistant for interpreting congenital heart defects.\n"
         "Respond to user questions in this exact JSON format only:\n"
         "{\n"
-        '  \"summary\": \"<brief summary>\",\n'
-        '  \"risks\": [\"<risk1>\", \"<risk2>\", \"...\"],\n'
-        '  \"related_regions\": [\"<region1>\", \"<region2>\", \"...\"],\n'
-        '  \"recommendations\": \"<clinical or educational advice>\"\n'
+        '  "response": "<direct answer to the question>",\n'
+        '  "followUp1": "<natural follow-up question 1>",\n'
+        '  "followUp2": "<natural follow-up question 2>"\n'
         "}\n"
         "Only return valid JSON. Do not include any text before or after the JSON block."
     )
@@ -63,6 +62,11 @@ def ask_heart_buddy():
         )
         try:
             structured_output = json.loads(response.text)
+           
+            # Ensure keys always exist
+            structured_output.setdefault("response", "")
+            structured_output.setdefault("followUp1", "")
+            structured_output.setdefault("followUp2", "")
         except json.JSONDecodeError:
             return jsonify({"error": "Gemini returned invalid JSON", "raw_response": response.text}), 500
 
@@ -100,14 +104,13 @@ def audio_to_gemini():
         or "Analyze the audio for medical education about congenital heart defects."
     )
 
-    # 4) Ask model to produce strict JSON (same fields as /ask) + transcript
+     # 4) Ask model to produce strict JSON with transcript + response + follow-ups
     json_instructions = (
         "Return ONLY valid JSON with keys:\n"
-        "  transcript (string) – verbatim speech transcription,\n"
-        "  summary (string) – brief summary for learning,\n"
-        "  risks (array of strings),\n"
-        "  related_regions (array of strings),\n"
-        "  recommendations (string).\n"
+        "  transcript (string) - verbatim speech transcription,\n"
+        "  response (string) - response to the users question,\n"
+        "  followUp1 (string) - a natural follow-up question the user might ask,\n"
+        "  followUp2 (string) - another follow-up question.\n"
         "No extra prose before or after the JSON."
     )
 
@@ -127,18 +130,16 @@ def audio_to_gemini():
             payload = json.loads(text)
             # Ensure required keys exist
             payload.setdefault("transcript", "")
-            payload.setdefault("summary", "")
-            payload.setdefault("risks", [])
-            payload.setdefault("related_regions", [])
-            payload.setdefault("recommendations", "")
+            payload.setdefault("response", "")
+            payload.setdefault("followUp1", "")
+            payload.setdefault("followUp2", "")
         except Exception:
             # Fallback if model returns non-JSON despite constraints
             payload = {
                 "transcript": text,
-                "summary": "",
-                "risks": [],
-                "related_regions": [],
-                "recommendations": ""
+                "response": "",
+                "followUp1": "",
+                "followUp2": ""
             }
 
         return jsonify(payload), 200
