@@ -17,7 +17,7 @@ public class LLMBoardManager : MonoBehaviour
         else Destroy(gameObject);
     }
 
-    public void ShowBoard(string question, string[] followUps)
+    public void ShowBoard(string question)
     {
         if (currentBoard == null)
         {
@@ -36,7 +36,7 @@ public class LLMBoardManager : MonoBehaviour
         }
 
         // Update contents
-        currentBoard.GetComponent<LLMBoardUI>().SetContent(question, followUps);
+        currentBoard.GetComponent<LLMBoardUI>().SetContent(question);
     }
 
 
@@ -62,9 +62,9 @@ public class LLMBoardManager : MonoBehaviour
             TextMeshProUGUI answerText = QaPanel.transform.Find("LLMResponse").GetComponent<TextMeshProUGUI>();
 
             // Send audio data to LLM and update previously created panel when response comes back 
-            LLMManager.Instance.AskLLMWithAudio(audioData, (string question, string response) =>
+            LLMManager.Instance.AskLLMWithAudio(audioData, (string question, string response, string followUp1, string followUp2) =>
             {
-                currentBoard.GetComponent<LLMBoardUI>().SetBoardFields(question, response, questionText, answerText);
+                currentBoard.GetComponent<LLMBoardUI>().SetBoardFields(question, response, followUp1, followUp2, questionText, answerText);
             });
         }
         else

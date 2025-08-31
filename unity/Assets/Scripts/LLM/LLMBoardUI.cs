@@ -11,25 +11,19 @@ public class LLMBoardUI : MonoBehaviour
     public Button stopRecordingButton;
 
 
-    public void SetContent(string question, string[] followUps)
+    public void SetContent(string question)
     {
-        // fills in the follow up quesiton buttons and sets their click listeners
-        for (int i = 0; i < followUpButtons.Length; i++)
-        {
-            if (i < followUps.Length)
-            {
-                followUpButtons[i].gameObject.SetActive(true);
-                followUpButtons[i].GetComponentInChildren<TextMeshProUGUI>().text = followUps[i];
-                int index = i; // capture i safely for this iteration
-                //removes also previous listeners, so it only activates the new one
-                followUpButtons[i].onClick.RemoveAllListeners();
-                followUpButtons[i].onClick.AddListener(() => SetContent(followUps[index], new string[] { "Another question?", "And another?" })); 
-            }
-            else
-            {
-                followUpButtons[i].gameObject.SetActive(false);
-            }
-        }
+        //disable the follow up buttons while loading the new content
+        followUpButtons[0].interactable = false;
+        followUpButtons[0].onClick.RemoveAllListeners();
+        followUpButtons[0].GetComponentInChildren<TextMeshProUGUI>().text = "Loading..";
+ 
+
+        followUpButtons[1].interactable = false;
+        followUpButtons[1].onClick.RemoveAllListeners();
+        followUpButtons[1].GetComponentInChildren<TextMeshProUGUI>().text = "Loading..";
+
+
 
         // Add a new Q&A panel for the main question
         GameObject panelInstance = addQaPanel(question);
@@ -38,21 +32,41 @@ public class LLMBoardUI : MonoBehaviour
 
 
         // Call the LLMManager to get the answer and update the panel when the response is received
-        LLMManager.Instance.AskLLMWithText(question, (string q, string r) =>
+        LLMManager.Instance.AskLLMWithText(question, (string q, string r, string followUp1, string followUp2) =>
         {
-            SetBoardFields(q, r, questionText, answerText);
+            SetBoardFields(q, r, followUp1, followUp2, questionText, answerText);
         });
     }
 
-    public void SetBoardFields(string question, string answer, TextMeshProUGUI questionText, TextMeshProUGUI answerText)
+    public void SetBoardFields(string question, string answer, string followUp1, string followUp2, TextMeshProUGUI questionText, TextMeshProUGUI answerText)
     {
         Debug.LogError(question);
         if (questionText != null && !string.IsNullOrEmpty(question))
+        {
             questionText.text = question;
+        }
         if (answerText != null && !string.IsNullOrEmpty(answer))
+        {
             answerText.text = answer;
+        }
+        if (!string.IsNullOrEmpty(followUp1))
+        {
+            followUpButtons[0].interactable = true;
+            followUpButtons[0].GetComponentInChildren<TextMeshProUGUI>().text = followUp1;
+            followUpButtons[0].onClick.RemoveAllListeners();
+            followUpButtons[0].onClick.AddListener(() => SetContent(followUp1));
+        }
+        if (!string.IsNullOrEmpty(followUp2))
+        {
+            followUpButtons[1].interactable = true;
+            followUpButtons[1].GetComponentInChildren<TextMeshProUGUI>().text = followUp2;
+            followUpButtons[1].onClick.RemoveAllListeners();
+            followUpButtons[1].onClick.AddListener(() => SetContent(followUp2));
+        }
 
-        
+
+
+
     }
 
     public void StartVoiceInput()

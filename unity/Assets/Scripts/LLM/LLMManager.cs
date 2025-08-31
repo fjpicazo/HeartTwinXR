@@ -21,6 +21,8 @@ public class LLMManager : MonoBehaviour
     {
         public string question;
         public string response;
+        public string followUp1;
+        public string followUp2;
     }
 
 
@@ -32,7 +34,7 @@ public class LLMManager : MonoBehaviour
             Destroy(gameObject); // ensure only one instance of this exists at runtime
     }
 
-    public void AskLLMWithText(string prompt, Action<string,string> response)
+    public void AskLLMWithText(string prompt, Action<string, string, string, string> response)
     {
         string jsonPrompt = JsonUtility.ToJson(new PromptData { prompt = prompt });
         UnityWebRequest request = new UnityWebRequest(apiUrl + "/ask", "POST");
@@ -44,12 +46,12 @@ public class LLMManager : MonoBehaviour
         StartCoroutine(SendRequest(request, response));
     }
 
-    public void AskLLMWithAudio(byte[] audioData, Action<string,string> response)
+    public void AskLLMWithAudio(byte[] audioData, Action<string, string, string, string> response)
     {
         if (audioData == null)
         {
             Debug.LogWarning("No audio data provided.");
-            response?.Invoke(null, "Error: No audio data");
+            response?.Invoke(null, "Error: No audio data", null, null);
             return;
         }
         UnityWebRequest request = new UnityWebRequest(apiUrl + "/audio", "POST");
@@ -62,7 +64,7 @@ public class LLMManager : MonoBehaviour
     }
 
 
-    private IEnumerator SendRequest(UnityWebRequest request, Action<string, string> response)
+    private IEnumerator SendRequest(UnityWebRequest request, Action<string, string, string, string> response)
     {
         yield return request.SendWebRequest();
 
@@ -72,7 +74,7 @@ public class LLMManager : MonoBehaviour
         {
             Debug.LogError($"❌ HTTP Error: {request.responseCode} - {request.error}");
             Debug.LogError($"❌ Server Response: {result}");
-            response?.Invoke(null, "Error: " + result);
+            response?.Invoke(null, "Error: " + result, null, null);
         }
         else
         {
@@ -82,12 +84,12 @@ public class LLMManager : MonoBehaviour
             ResponseData parsed = JsonUtility.FromJson<ResponseData>(result);
             if (parsed != null && !string.IsNullOrEmpty(parsed.response))
             {
-                response?.Invoke(parsed.question, parsed.response);
+                response?.Invoke(parsed.question, parsed.response, parsed.followUp1, parsed.followUp2);
             }
             else
             {
                 Debug.Log("❌ Failed to parse JSON or 'response' field is empty");
-                response?.Invoke(null, "Error: Invalid response format");
+                response?.Invoke(null, "Error: Invalid response format", null, null);
             }
         }
     }
