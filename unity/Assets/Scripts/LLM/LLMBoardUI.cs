@@ -49,6 +49,7 @@ public class LLMBoardUI : MonoBehaviour
         {
             answerText.text = answer;
         }
+        // Set up follow-up buttons if follow-up questions are provided
         if (!string.IsNullOrEmpty(followUp1))
         {
             followUpButtons[0].interactable = true;
