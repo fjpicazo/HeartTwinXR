@@ -60,26 +60,43 @@
     <Analyzer Include="D:\Coding\UnityEditor\6000.0.51f1\Editor\Data\Tools\Unity.SourceGenerators\Unity.UIToolkit.SourceGenerator.dll" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Assets\ThirdParty\OBJImport\OBJLoaderHelper.cs" />
+    <Compile Include="Assets\ThirdParty\OBJImport\OBJObjectBuilder.cs" />
     <Compile Include="Assets\Scripts\VR_Or_PC_Player_Controls\PlayerInputActions.cs" />
     <Compile Include="Assets\Scripts\LLM\LLMBoardUI.cs" />
     <Compile Include="Assets\Scripts\VR_Or_PC_Player_Controls\CameraProxy.cs" />
     <Compile Include="Assets\Scripts\LLM\LLMManager.cs" />
+    <Compile Include="Assets\ThirdParty\OBJImport\TextureLoader\ImageUtils.cs" />
+    <Compile Include="Assets\ThirdParty\OBJImport\TextureLoader\DDSLoader.cs" />
     <Compile Include="Assets\Scripts\LLM\LLMBoardManager.cs" />
+    <Compile Include="Assets\ThirdParty\OBJImport\TextureLoader\ImageLoader.cs" />
+    <Compile Include="Assets\ThirdParty\OBJImport\OBJLoader.cs" />
+    <Compile Include="Assets\ThirdParty\OBJImport\TextureLoader\BMPLoader.cs" />
     <Compile Include="Assets\Scripts\UI\Organlibrary\OrganGroupData.cs" />
+    <Compile Include="Assets\ThirdParty\OBJImport\MTLLoader.cs" />
     <Compile Include="Assets\Scripts\VR_Or_PC_Player_Controls\CanvasCameraAssigner.cs" />
+    <Compile Include="Assets\ThirdParty\OBJImport\CharWordReader.cs" />
+    <Compile Include="Assets\ThirdParty\OBJImport\Samples\ObjFromStream.cs" />
+    <Compile Include="Assets\ThirdParty\OBJImport\TextureLoader\ImageLoaderHelper.cs" />
+    <Compile Include="Assets\ThirdParty\OBJImport\TextureLoader\ColorExtensions.cs" />
+    <Compile Include="Assets\Scripts\RuntimeCtScanLoader.cs" />
     <Compile Include="Assets\Scripts\UI\Organlibrary\OrganLibraryData.cs" />
     <Compile Include="Assets\Scripts\VR_Or_PC_Player_Controls\InputAndPlayerSwitcher.cs" />
     <Compile Include="Assets\Scripts\UI\ResetManager.cs" />
+    <Compile Include="Assets\ThirdParty\OBJImport\TextureLoader\TGALoader.cs" />
     <Compile Include="Assets\Scripts\AudioRecordingManager.cs" />
     <Compile Include="Assets\Scripts\UI\Organlibrary\OrganPartData.cs" />
     <Compile Include="Assets\Scripts\LLM\LLMClickable.cs" />
     <Compile Include="Assets\Scripts\UI\OpacityUIManager.cs" />
     <Compile Include="Assets\Scripts\MaintainGrabOffset.cs" />
+    <Compile Include="Assets\ThirdParty\OBJImport\Samples\ObjFromFile.cs" />
     <Compile Include="Assets\Scripts\UI\ZoomManager.cs" />
     <Compile Include="Assets\Scripts\UI\Organlibrary\OrganLibraryManager.cs" />
     <Compile Include="Assets\Scripts\LLM\LLMInputHandler.cs" />
     <Compile Include="Assets\Scripts\VR_Or_PC_Player_Controls\NewInputPlayerController.cs" />
+    <Compile Include="Assets\ThirdParty\OBJImport\TextureLoader\BinaryExtensions.cs" />
     <Compile Include="Assets\Scripts\LLM\LLMBoardCloser.cs" />
+    <Compile Include="Assets\ThirdParty\OBJImport\StringExtensions.cs" />
     <Compile Include="Assets\Scripts\UI\Organlibrary\OrganDataReference.cs" />
   </ItemGroup>
   <ItemGroup>

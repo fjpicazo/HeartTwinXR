@@ -7,9 +7,9 @@ public class LLMBoardManager : MonoBehaviour
     public static LLMBoardManager Instance;
 
     [Header("LLM Board Setup")]
-    public GameObject boardPrefab; // Assign your board prefab in Inspector
-    public float distanceFromCamera = 1.5f;
-    private GameObject currentBoard;
+    public GameObject currentBoard; // Assign your LLM board
+    public GameObject currentBoardRoot; //  Assign your LLM grab part
+    public float distanceFromCamera = 2.0f;
 
     void Awake()
     {
@@ -21,18 +21,15 @@ public class LLMBoardManager : MonoBehaviour
     {
         if (currentBoard == null)
         {
-            // First time: spawn the board
-            Vector3 spawnPos = Camera.main.transform.position + Camera.main.transform.forward * distanceFromCamera;
-            Quaternion spawnRot = Quaternion.LookRotation(Camera.main.transform.forward);
-
-            currentBoard = Instantiate(boardPrefab, spawnPos, spawnRot);
+            Debug.LogError("No board assigned in the scene!");
+            return;
         }
         else
         {
             // Just reactivate and move it in front of the camera
-            currentBoard.SetActive(true);
-            currentBoard.transform.position = Camera.main.transform.position + Camera.main.transform.forward * distanceFromCamera;
-            currentBoard.transform.rotation = Quaternion.LookRotation(Camera.main.transform.forward);
+            currentBoardRoot.SetActive(true);
+            currentBoardRoot.transform.position = Camera.main.transform.position + Camera.main.transform.forward * distanceFromCamera;
+            currentBoardRoot.transform.rotation = Quaternion.LookRotation(Camera.main.transform.forward);
         }
 
         // Update contents
@@ -42,8 +39,8 @@ public class LLMBoardManager : MonoBehaviour
 
     public void CloseBoard()
     {
-        if (currentBoard != null)
-            currentBoard.SetActive(false); // Hide instead of destroying
+        if (currentBoardRoot != null)
+            currentBoardRoot.SetActive(false); // Hide instead of destroying
     }
 
     public void StartVoiceInput()
