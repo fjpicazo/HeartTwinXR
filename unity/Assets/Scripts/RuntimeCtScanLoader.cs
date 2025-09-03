@@ -5,9 +5,12 @@ using Dummiesman; // Runtime OBJ Importer namespace
 public class RuntimeCtScanLoader : MonoBehaviour
 {
     [Header("Paths")]
-    public string modelsFolder = "CT_Models"; // relative to Application.dataPath or StreamingAssets
+    public string editorModelsFolder = "Editor_CT_Models"; //Folder for streaming assets in editor testing (has to be next to unity folder)
+    public string buildModelsFolder = "Build_CT_Models"; // folder for streaming assets beside .exe
+    public string androidModelsFolder = "Android_CT_Models"; //folder for streaming assets for Quest builds
     public string componentsPrefabPath = "Prefab/CT Scan Components"; // must be in Resources folder
     public string materialPath = "Materials/CT_Material_Opaque"; // must be in Resources folder
+    
 
     private Material autoMaterial;
     private GameObject componentsPrefab;
@@ -29,8 +32,10 @@ public class RuntimeCtScanLoader : MonoBehaviour
         if (sceneParent == null)
             sceneParent = new GameObject("CT_Model");
 
+        // ✅ Resolve models folder depending on platform
+        string fullPath = ResolveModelsPath();
+
         // Load all OBJ models in folder
-        string fullPath = Path.Combine(Application.streamingAssetsPath, modelsFolder);
         if (Directory.Exists(fullPath))
         {
             foreach (string file in Directory.GetFiles(fullPath, "*.obj"))
@@ -83,5 +88,23 @@ public class RuntimeCtScanLoader : MonoBehaviour
         Destroy(imported);
 
         Debug.Log($"✅ Created runtime CT model: {componentsInstance.name}");
+    }
+
+
+    private string ResolveModelsPath()
+    {
+#if UNITY_EDITOR
+                // 👨‍💻 In Editor, looks at editormodelsfolder dirctory beside Unity Folder
+                return Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", editorModelsFolder));
+#elif UNITY_STANDALONE
+                // 💻 In PC builds, look beside the .exe
+                string buildRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+                return Path.Combine(buildRoot, buildModelsFolder);
+#elif UNITY_ANDROID
+                // 📱 On Quest standalone, load from external storage
+                return Path.Combine("/storage/emulated/0", androidModelsFolder);
+#else
+        return Application.dataPath;
+        #endif
     }
 }
