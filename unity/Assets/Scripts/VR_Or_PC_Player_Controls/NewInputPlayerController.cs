@@ -1,5 +1,6 @@
 ﻿using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.EventSystems;
 
 [RequireComponent(typeof(CharacterController))]
 public class NewInputPlayerController : MonoBehaviour
@@ -63,20 +64,23 @@ public class NewInputPlayerController : MonoBehaviour
             Cursor.visible = true;
         }
 
-        // 🖱️ Object click detection — supports both locked and unlocked modes
         if (Mouse.current.leftButton.wasPressedThisFrame)
-        {
+{
+            // 🚫 Prevent raycast if clicking on UI
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+            {
+                return;
+            }
+
             Ray ray;
 
             if (Cursor.lockState == CursorLockMode.Locked)
             {
-                // FPS mode: use center of the screen
                 Vector2 screenCenter = new Vector2(Screen.width / 2f, Screen.height / 2f);
                 ray = Camera.main.ScreenPointToRay(screenCenter);
             }
             else
             {
-                // UI mode: use actual mouse position
                 ray = Camera.main.ScreenPointToRay(Mouse.current.position.ReadValue());
             }
 

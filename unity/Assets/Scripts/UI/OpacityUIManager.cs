@@ -52,12 +52,11 @@ public class OpacityUIManager : MonoBehaviour
                     c.a = opacity;
                     mat.color = c;
 
-                    thisRend.enabled = opacity > 0f;
+                    child.gameObject.SetActive(opacity > 0f);
                 }
             });
-            
-      
-            //makes button 
+
+            //makes button
             button.onClick.AddListener(() =>
             {
                 foreach (Transform newChild in targetFolder.transform)

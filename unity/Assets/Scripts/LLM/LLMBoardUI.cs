@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
+using System.Collections;
 public class LLMBoardUI : MonoBehaviour
 {
     public GameObject QaPanelPrefab;
@@ -84,30 +85,33 @@ public class LLMBoardUI : MonoBehaviour
         LLMBoardManager.Instance.EndVoiceInput();
     }
 
-    //adds a Qa panel to the board and returns a reference to it so that it can be updated later
-    //makes the question text "question" and the answer text "Loading..." by default
-    public GameObject addQaPanel(string question = "")
+    public GameObject addQaPanel(string question = "Loading...")
     {
-        // Spawn a new Qa panel under viewportContent
         GameObject panelInstance = Instantiate(QaPanelPrefab, viewportContent);
-        // Get references to the text components in the instantiated panel
         TextMeshProUGUI questionText = panelInstance.transform.Find("LLMQuestion").GetComponent<TextMeshProUGUI>();
         TextMeshProUGUI answerText = panelInstance.transform.Find("LLMResponse").GetComponent<TextMeshProUGUI>();
         questionText.text = question;
         answerText.text = "Loading...";
 
+        StartCoroutine(UpdatePanelLayoutNextFrame(panelInstance));
 
+        return panelInstance;
+    }
+
+    private IEnumerator UpdatePanelLayoutNextFrame(GameObject panelInstance)
+    {
+        yield return null; // Wait for end of frame so layout is calculated
+
+        LayoutRebuilder.ForceRebuildLayoutImmediate(panelInstance.GetComponent<RectTransform>());
         LayoutRebuilder.ForceRebuildLayoutImmediate(viewportContent);
         Canvas.ForceUpdateCanvases();
-        // Get the height of the new panel amd viewport to adjust padding
+
         float panelHeight = panelInstance.GetComponent<RectTransform>().rect.height;
         float viewportHeight = scrollRect.viewport.rect.height;
 
         VerticalLayoutGroup layout = viewportContent.GetComponent<VerticalLayoutGroup>();
-        layout.padding.bottom = Mathf.FloorToInt(viewportHeight - panelHeight); 
+        layout.padding.bottom = Mathf.Max(0, Mathf.FloorToInt(viewportHeight - panelHeight));
 
-        scrollRect.verticalNormalizedPosition = 0f; // Scroll to bottom to show the new panel
-      
-        return panelInstance;
+        scrollRect.verticalNormalizedPosition = 0f;
     }
 }
