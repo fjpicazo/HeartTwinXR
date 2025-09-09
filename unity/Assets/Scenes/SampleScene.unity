@@ -1302,6 +1302,52 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 448605713}
   m_CullTransparentMesh: 1
+--- !u!1 &449321497
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 449321498}
+  - component: {fileID: 449321499}
+  m_Layer: 0
+  m_Name: SlicerManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &449321498
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 449321497}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 727964029}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &449321499
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 449321497}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 317207d40c3fb4efcb05cee7e3a8b572, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  crossSectionMaterial: {fileID: 7390553463975553142, guid: 7ab6f3b0fd1a6ba41b2a47766c16613f, type: 3}
+  CTComponentsPrefab: {fileID: 3790931945934835245, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
 --- !u!1 &465565008
 GameObject:
   m_ObjectHideFlags: 0
@@ -1403,14 +1449,14 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 496975686}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: 0.00069049717, w: 0.99999976}
   m_LocalPosition: {x: 0, y: 0, z: -0.0000059604645}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 2078994659}
   m_Father: {fileID: 240591620}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0.079}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
   m_AnchoredPosition: {x: 0, y: 0}
@@ -2026,6 +2072,7 @@ Transform:
   - {fileID: 1136667638}
   - {fileID: 428761420}
   - {fileID: 1125676620}
+  - {fileID: 449321498}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &736319569
@@ -3037,9 +3084,10 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 925166088}
+  - component: {fileID: 925166089}
   m_Layer: 0
   m_Name: CT_Model
-  m_TagString: Untagged
+  m_TagString: Slicable
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -3066,6 +3114,28 @@ Transform:
   - {fileID: 2209942376726097352}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 270, y: 0, z: 37.937}
+--- !u!95 &925166089
+Animator:
+  serializedVersion: 7
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 925166087}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: c97b53b9797e14de9908772694d5ae2e, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_AnimatePhysics: 0
+  m_WarningMessage: 
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
 --- !u!1 &955370211
 GameObject:
   m_ObjectHideFlags: 0
@@ -3576,7 +3646,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e511b3348d8a86740b1bf249e26a557a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  modelsFolder: CT_Models
+  editorModelsFolder: Editor_CT_Models
+  buildModelsFolder: Build_CT_Models
+  androidModelsFolder: Android_CT_Models
   componentsPrefabPath: Prefab/CT Scan Components
   materialPath: Materials/CT_Material_Opaque
 --- !u!1 &1136667637
@@ -4522,7 +4594,7 @@ MonoBehaviour:
   vrPlayer: {fileID: 2137951634}
   xrInputModule: {fileID: 2009104518}
   pcInputModule: {fileID: 2009104515}
-  timeoutSeconds: 3
+  timeoutSeconds: 2
 --- !u!1 &1368894931
 GameObject:
   m_ObjectHideFlags: 0
@@ -4870,13 +4942,29 @@ PrefabInstance:
       propertyPath: m_Name
       value: LLMBoard
       objectReference: {fileID: 0}
+    - target: {fileID: 1761840938605458972, guid: 61ddaf9d66e713e43ba63c117e879da9, type: 3}
+      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.size
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1761840938605458972, guid: 61ddaf9d66e713e43ba63c117e879da9, type: 3}
+      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Mode
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 1761840938605458972, guid: 61ddaf9d66e713e43ba63c117e879da9, type: 3}
+      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Target
+      value: 
+      objectReference: {fileID: 0}
+    - target: {fileID: 1761840938605458972, guid: 61ddaf9d66e713e43ba63c117e879da9, type: 3}
+      propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_CallState
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 2152815829870820272, guid: 61ddaf9d66e713e43ba63c117e879da9, type: 3}
       propertyPath: m_Size
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2152815829870820272, guid: 61ddaf9d66e713e43ba63c117e879da9, type: 3}
       propertyPath: m_Value
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2772428615907245442, guid: 61ddaf9d66e713e43ba63c117e879da9, type: 3}
       propertyPath: m_AnchorMax.x
@@ -5006,6 +5094,14 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 9116955065415876482, guid: 61ddaf9d66e713e43ba63c117e879da9, type: 3}
+      propertyPath: m_Type
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 9116955065415876482, guid: 61ddaf9d66e713e43ba63c117e879da9, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: 966556129, guid: 000ae2b3d2be846b48fb1397368fdcca, type: 3}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -7081,6 +7177,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: myocardium
       objectReference: {fileID: 0}
+    - target: {fileID: 7934271086012116193, guid: c4d2bbf9e1b0e439f88b450699f0421c, type: 3}
+      propertyPath: m_TagString
+      value: Slicable
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -7097,6 +7197,10 @@ PrefabInstance:
     - target: {fileID: 125253355010574720, guid: 63c72821213104bcb84d6b715a57b756, type: 3}
       propertyPath: m_Name
       value: left_atrium
+      objectReference: {fileID: 0}
+    - target: {fileID: 125253355010574720, guid: 63c72821213104bcb84d6b715a57b756, type: 3}
+      propertyPath: m_TagString
+      value: Slicable
       objectReference: {fileID: 0}
     - target: {fileID: 4061417453812905588, guid: 63c72821213104bcb84d6b715a57b756, type: 3}
       propertyPath: m_LocalPosition.x
@@ -7189,6 +7293,10 @@ PrefabInstance:
     - target: {fileID: 2628492503825288193, guid: aa6b9320a1b3f4193909feaf5c5bc450, type: 3}
       propertyPath: m_Name
       value: left_ventricle
+      objectReference: {fileID: 0}
+    - target: {fileID: 2628492503825288193, guid: aa6b9320a1b3f4193909feaf5c5bc450, type: 3}
+      propertyPath: m_TagString
+      value: Slicable
       objectReference: {fileID: 0}
     - target: {fileID: 3392992295133318905, guid: aa6b9320a1b3f4193909feaf5c5bc450, type: 3}
       propertyPath: m_LocalPosition.x
@@ -7287,6 +7395,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: right_atrium
       objectReference: {fileID: 0}
+    - target: {fileID: 7775975604596353551, guid: 3c8d17721d4644096aa76177098a4cba, type: 3}
+      propertyPath: m_TagString
+      value: Slicable
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -7344,6 +7456,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: aorta
       objectReference: {fileID: 0}
+    - target: {fileID: 8783561509774828333, guid: a3b94edff4b2b474e9500ad51d4041db, type: 3}
+      propertyPath: m_TagString
+      value: Slicable
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -7360,6 +7476,10 @@ PrefabInstance:
     - target: {fileID: 878502304146369308, guid: 5891aca8930fa44f99a2af4f1539fcc9, type: 3}
       propertyPath: m_Name
       value: pulmonary_artery
+      objectReference: {fileID: 0}
+    - target: {fileID: 878502304146369308, guid: 5891aca8930fa44f99a2af4f1539fcc9, type: 3}
+      propertyPath: m_TagString
+      value: Slicable
       objectReference: {fileID: 0}
     - target: {fileID: 5713097014325790416, guid: 5891aca8930fa44f99a2af4f1539fcc9, type: 3}
       propertyPath: m_LocalPosition.x
@@ -7417,6 +7537,10 @@ PrefabInstance:
     - target: {fileID: 1232348168773463019, guid: d7d810a3d2dc34f408eea40d38496030, type: 3}
       propertyPath: m_Name
       value: right_ventricle
+      objectReference: {fileID: 0}
+    - target: {fileID: 1232348168773463019, guid: d7d810a3d2dc34f408eea40d38496030, type: 3}
+      propertyPath: m_TagString
+      value: Slicable
       objectReference: {fileID: 0}
     - target: {fileID: 8462151162691509308, guid: d7d810a3d2dc34f408eea40d38496030, type: 3}
       propertyPath: m_LocalPosition.x
