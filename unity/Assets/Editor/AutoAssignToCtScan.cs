@@ -14,7 +14,7 @@ public class AutoAssignToCtScan : AssetPostprocessor
         string[] movedFromAssetPaths)
     {
         string targetFolder = "assets/ct_model/"; // normalized lowercase path
-        string ComponentsPrefabPath = "Assets/Prefab/CT Scan Components.prefab";
+        string ComponentsPrefabPath = "Assets/Resources/Prefab/CT Scan Components.prefab";
 
 
         foreach (string assetPathRaw in importedAssets)
@@ -29,7 +29,7 @@ public class AutoAssignToCtScan : AssetPostprocessor
             if (prefab == null) continue;
 
             //loads materials and prefab
-            autoMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/CT_Material_Opaque.mat");
+            autoMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/Materials/CT_Material_Opaque.mat");
             GameObject componentsPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(ComponentsPrefabPath);
 
 

@@ -1348,6 +1348,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   crossSectionMaterial: {fileID: 7390553463975553142, guid: 7ab6f3b0fd1a6ba41b2a47766c16613f, type: 3}
   CTComponentsPrefab: {fileID: 3790931945934835245, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
+  ParentObject: {fileID: 925166087}
 --- !u!1 &465565008
 GameObject:
   m_ObjectHideFlags: 0
