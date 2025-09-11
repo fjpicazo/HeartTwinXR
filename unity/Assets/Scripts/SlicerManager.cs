@@ -19,16 +19,13 @@ public class SlicerManager : MonoBehaviour
 
     void Update()
     {
-        // Right mouse button with new Input System
         if (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame)
         {
             Ray ray = Camera.main.ScreenPointToRay(Mouse.current.position.ReadValue());
 
-            // Use RaycastAll to avoid duplicates
             RaycastHit[] hits = Physics.RaycastAll(ray);
-
-            // Filter only objects with the "Slicable" tag
             List<RaycastHit> validHits = new List<RaycastHit>();
+
             foreach (var h in hits)
             {
                 if (h.collider.gameObject.CompareTag("Slicable"))
@@ -37,7 +34,6 @@ public class SlicerManager : MonoBehaviour
 
             if (validHits.Count > 0)
             {
-                // Pick the closest hit
                 RaycastHit closestHit = validHits[0];
                 float minDist = closestHit.distance;
 
@@ -57,10 +53,8 @@ public class SlicerManager : MonoBehaviour
 
     void HandleSliceClick(Vector3 hitPoint, GameObject hitObject)
     {
-        // Place a marker at clicked point
         PlaceMarker(hitPoint);
 
-        // Find the mesh root (in case we clicked a parent with only colliders)
         MeshFilter mf = hitObject.GetComponentInChildren<MeshFilter>();
         if (mf == null)
         {
@@ -71,7 +65,7 @@ public class SlicerManager : MonoBehaviour
         if (firstClickPos == null)
         {
             firstClickPos = hitPoint;
-            firstClickedObject = hitObject; // Store the original object to slice
+            firstClickedObject = hitObject;
             Debug.Log($"First slice point set on {firstClickedObject.name} at {hitPoint}");
         }
         else
@@ -103,7 +97,6 @@ public class SlicerManager : MonoBehaviour
             marker.transform.position = position;
             marker.transform.localScale = Vector3.one * markerSize;
 
-            // Make it red
             Renderer r = marker.GetComponent<Renderer>();
             if (r != null)
             {
@@ -111,93 +104,118 @@ public class SlicerManager : MonoBehaviour
                 r.material.color = markerColor;
             }
 
-            // Remove collider so it doesn’t interfere
             Destroy(marker.GetComponent<Collider>());
         }
 
         marker.name = "SliceMarker";
     }
 
-    void PerformSlice(Vector3 pointA, Vector3 pointB, GameObject target)
+        void PerformSlice(Vector3 pointA, Vector3 pointB, GameObject target)
     {
-        // Midpoint between clicks
-        Vector3 planePoint = (pointA + pointB) / 2f;
+        Debug.Log($"--- PerformSlice called ---");
+        Debug.Log($"PointA: {pointA}, PointB: {pointB}");
 
-        // Vector between clicks
+        // Direction between A and B
         Vector3 cutLine = (pointB - pointA).normalized;
 
-        // Determine if the line is more horizontal or vertical in world space
-        Vector3 horizontal = Vector3.right; // world X
-        Vector3 vertical = Vector3.up;      // world Y
+        // Camera forward vector
+        Camera cam = CameraProxy.Instance.GetCamera();
+        Vector3 screenForward = cam.transform.forward;
 
-        float horizontalDot = Mathf.Abs(Vector3.Dot(cutLine, horizontal));
-        float verticalDot = Mathf.Abs(Vector3.Dot(cutLine, vertical));
+        // ✅ Build plane normal so it includes both A and B:
+        // cross(cutLine, screenForward) gives a vector perpendicular to both,
+        // which ensures the plane contains line AB and is oriented to the camera.
+        Vector3 planeNormal = Vector3.Cross(cutLine, screenForward).normalized;
 
-        Vector3 planeNormal;
+        // Use A as the anchor point
+        Vector3 planePoint = pointA;
 
-        if (verticalDot > horizontalDot)
-        {
-            // Line is mostly vertical → slice along world X axis
-            planeNormal = Vector3.right;
-        }
-        else
-        {
-            // Line is mostly horizontal → slice along world Y axis
-            planeNormal = Vector3.up;
-        }
+        // Construct the plane explicitly
+        EzySlice.Plane plane = new EzySlice.Plane();
+        plane.Compute(planePoint, planeNormal);
 
-        // Build slice plane
-        EzySlice.Plane plane = new EzySlice.Plane(planeNormal, planePoint);
+        // Debug
+        Debug.DrawLine(pointA, pointB, Color.green, 5f);                 // line between clicks
+        Debug.DrawRay(planePoint, planeNormal * 2f, Color.red, 5f);      // plane normal
+        Debug.DrawRay(planePoint, screenForward * 2f, Color.blue, 5f);   // camera forward
 
-        SliceObject(target, plane);
+        Debug.Log($"Final Plane created. Normal: {plane.normal}, Point: {planePoint}");
+  
+
+        SliceObject(target, plane, planePoint);
     }
 
-    void SliceObject(GameObject target, EzySlice.Plane plane)
+
+    void SliceObject(GameObject target, EzySlice.Plane worldPlane, Vector3 worldPoint)
+{
+    if (target == null)
     {
-        if (target == null) return;
-
-        GameObject mf = target.GetComponentInChildren<MeshFilter>().gameObject;
-        if (mf == null)
-        {
-            Debug.LogWarning($"{target.name} has no valid MeshFilter, cannot slice.");
-            return;
-        }
-
-        SlicedHull hull = mf.gameObject.Slice(plane);
-        if (hull == null)
-        {
-            Debug.Log($"Slice failed on {target.name} (plane didn’t hit mesh)");
-            return;
-        }
-
-        // Create hulls
-        GameObject top = hull.CreateUpperHull(mf, crossSectionMaterial);
-        GameObject bottom = hull.CreateLowerHull(mf, crossSectionMaterial);
-
-        if (top != null)
-        {
-            CopyTransform(mf.transform, top.transform);
-            top.name = target.name + "_Top";
-            RemoveCaps(top);   // <-- strip capping
-            WrapWithCT(top);
-        }
-
-        if (bottom != null)
-        {
-            CopyTransform(mf.transform, bottom.transform);
-            bottom.name = target.name + "_Bottom";
-            RemoveCaps(bottom);   // <-- strip capping
-            WrapWithCT(bottom);
-        }
-
-        Destroy(target);
+        Debug.LogWarning("SliceObject called with null target!");
+        return;
     }
+
+    MeshFilter mf = target.GetComponentInChildren<MeshFilter>();
+    if (mf == null)
+    {
+        Debug.LogWarning($"[SliceObject] {target.name} has no valid MeshFilter, cannot slice.");
+        return;
+    }
+
+    GameObject mfObj = mf.gameObject;
+    Transform meshTransform = mfObj.transform;
+
+    // ✅ Convert world plane to local plane
+    Vector3 localPoint = meshTransform.InverseTransformPoint(worldPoint);
+    Vector3 localNormal = meshTransform.InverseTransformDirection(worldPlane.normal).normalized;
+
+    EzySlice.Plane localPlane = new EzySlice.Plane();
+    localPlane.Compute(localPoint, localNormal);
+
+    Debug.Log($"[SliceObject] Target: {target.name}, " +
+              $"Local plane point: {localPoint}, " +
+              $"Local plane normal: {localNormal}, " +
+              $"World plane point: {worldPoint}, " +
+              $"World plane normal: {worldPlane.normal}");
+
+    // Attempt slice
+    SlicedHull hull = mfObj.Slice(localPlane);
+    if (hull == null)
+    {
+        Debug.Log($"[SliceObject] Slice failed on {target.name} (plane may not intersect mesh).");
+        return;
+    }
+
+    // Build hulls
+    GameObject top = hull.CreateUpperHull(mfObj, crossSectionMaterial);
+    GameObject bottom = hull.CreateLowerHull(mfObj, crossSectionMaterial);
+
+    if (top != null)
+    {
+        CopyTransform(mf.transform, top.transform);
+        top.name = target.name + "_Top";
+        Debug.Log($"[SliceObject] Created TOP hull: {top.name}");
+        RemoveCaps(top);
+        WrapWithCT(top);
+    }
+
+    if (bottom != null)
+    {
+        CopyTransform(mf.transform, bottom.transform);
+        bottom.name = target.name + "_Bottom";
+        Debug.Log($"[SliceObject] Created BOTTOM hull: {bottom.name}");
+        RemoveCaps(bottom);
+        WrapWithCT(bottom);
+    }
+
+    Debug.Log($"[SliceObject] Destroying original object: {target.name}");
+    Destroy(target);
+}
+
 
     void WrapWithCT(GameObject piece)
     {
         if (piece == null || CTComponentsPrefab == null) return;
 
-        // Instantiate wrapper at piece's world transform
         GameObject wrapper = Instantiate(
             CTComponentsPrefab,
             piece.transform.position,
@@ -205,10 +223,9 @@ public class SlicerManager : MonoBehaviour
             ParentObject.transform
         );
 
-        wrapper.transform.localScale = piece.transform.lossyScale; // preserve scale
+        wrapper.transform.localScale = piece.transform.lossyScale;
         wrapper.name = piece.name;
 
-        // Reparent while preserving world transform
         piece.transform.SetParent(wrapper.transform, true);
 
         Rigidbody rb = wrapper.GetComponent<Rigidbody>();
@@ -220,27 +237,21 @@ public class SlicerManager : MonoBehaviour
         }
     }
 
-    // Utility to copy world transform (position, rotation, scale)
     void CopyTransform(Transform source, Transform target)
     {
         target.position = source.position;
         target.rotation = source.rotation;
         target.localScale = source.lossyScale;
     }
-    
-    //removes the caps of the new mesh so that if there is a hollow space between the cut it is kept hollow
+
     void RemoveCaps(GameObject obj)
     {
         MeshFilter mf = obj.GetComponent<MeshFilter>();
         if (mf != null)
         {
             Mesh mesh = mf.mesh;
-
-            // EzySlice usually stores the original mesh as submesh 0,
-            // and the generated caps as additional submeshes.
             if (mesh.subMeshCount > 1)
             {
-                // Keep only submesh 0 (original triangles), discard caps
                 mesh.subMeshCount = 1;
             }
         }
