@@ -225,7 +225,7 @@ public class SlicerManager : MonoBehaviour
 
         wrapper.transform.localScale = piece.transform.lossyScale;
         wrapper.name = piece.name;
-
+        wrapper.tag = "Slicable";
         piece.transform.SetParent(wrapper.transform, true);
 
         Rigidbody rb = wrapper.GetComponent<Rigidbody>();
