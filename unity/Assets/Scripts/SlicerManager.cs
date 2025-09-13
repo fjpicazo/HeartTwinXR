@@ -12,6 +12,7 @@ public class SlicerManager : MonoBehaviour
     public GameObject CTComponentsPrefab;
     public GameObject ParentObject;
     public Material crossSectionMaterial;
+    public InputActionReference sliceObjAction; // Drag in your SliceObj action from the Input Actions asset
 
     [Header("Marker Settings")]
     public GameObject markerPrefab;    
@@ -21,12 +22,27 @@ public class SlicerManager : MonoBehaviour
     private GameObject markerInstance;
     private Vector3? firstClickPos = null;
     private GameObject firstClickedObject = null;
+    
+
+    void OnEnable()
+    {
+        sliceObjAction.action.Enable();
+    }
+
+    void OnDisable()
+    {
+        sliceObjAction.action.Disable();
+    }
 
     void Update()
     {
-        if (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame)
+        // Check if SliceObj was pressed this frame
+        if (sliceObjAction.action.WasPressedThisFrame())
         {
-            Ray ray = Camera.main.ScreenPointToRay(Mouse.current.position.ReadValue());
+            // Use center of screen (works for mouse and VR headset camera)
+            Ray ray = Camera.main.ScreenPointToRay(
+                new Vector2(Screen.width / 2f, Screen.height / 2f)
+            );
 
             if (Physics.Raycast(ray, out RaycastHit hit))
             {
