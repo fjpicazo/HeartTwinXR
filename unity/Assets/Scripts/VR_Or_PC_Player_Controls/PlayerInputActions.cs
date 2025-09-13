@@ -267,8 +267,8 @@ public partial class @PlayerInputActions: IInputActionCollection2, IDisposable
                 },
                 {
                     ""name"": """",
-                    ""id"": ""dca3a06e-d71b-4a46-8e67-fce01380f68b"",
-                    ""path"": ""<OculusTouchController>/primaryButton"",
+                    ""id"": ""9db4ab6f-7de1-431b-a5ac-8f5e1abb4e5a"",
+                    ""path"": ""<XRController>{RightHand}/{PrimaryButton}"",
                     ""interactions"": """",
                     ""processors"": """",
                     ""groups"": """",

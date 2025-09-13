@@ -12,7 +12,13 @@ public class SlicerManager : MonoBehaviour
     public GameObject CTComponentsPrefab;
     public GameObject ParentObject;
     public Material crossSectionMaterial;
-    public InputActionReference sliceObjAction; // Drag in your SliceObj action from the Input Actions asset
+    
+
+    [Header("Input Settings")]
+    public InputActionReference PCSliceObjAction; 
+    public InputActionReference XRSliceObjAction; 
+    public GameObject rightController;
+
 
     [Header("Marker Settings")]
     public GameObject markerPrefab;    
@@ -26,30 +32,42 @@ public class SlicerManager : MonoBehaviour
 
     void OnEnable()
     {
-        sliceObjAction.action.Enable();
+        PCSliceObjAction.action.Enable();
+        XRSliceObjAction.action.Enable();
     }
 
     void OnDisable()
     {
-        sliceObjAction.action.Disable();
+        PCSliceObjAction.action.Disable();
+        XRSliceObjAction.action.Disable();
     }
 
     void Update()
     {
-        // Check if SliceObj was pressed this frame
-        if (sliceObjAction.action.WasPressedThisFrame())
+        // PC input
+        if (PCSliceObjAction.action.WasPressedThisFrame())
         {
-            // Use center of screen (works for mouse and VR headset camera)
             Ray ray = Camera.main.ScreenPointToRay(
                 new Vector2(Screen.width / 2f, Screen.height / 2f)
             );
+            CheckSlice(ray);
+        }
 
-            if (Physics.Raycast(ray, out RaycastHit hit))
+        // XR input
+        if (XRSliceObjAction.action.WasPressedThisFrame() && rightController != null)
+        {
+            Ray ray = new Ray(rightController.transform.position, rightController.transform.forward);
+            CheckSlice(ray);
+        }
+    }
+
+    private void CheckSlice(Ray ray, float distance = 100f)
+    {
+        if (Physics.Raycast(ray, out RaycastHit hit, distance))
+        {
+            if (hit.collider.CompareTag("Slicable"))
             {
-                if (hit.collider.CompareTag("Slicable"))
-                {
-                    HandleSliceClick(hit.point, hit.collider.gameObject);
-                }
+                HandleSliceClick(hit.point, hit.collider.gameObject);
             }
         }
     }
@@ -65,13 +83,20 @@ public class SlicerManager : MonoBehaviour
 
         if (firstClickPos == null)
         {
-            PlaceMarker(hitPoint);
+            // Only create a marker if there isn’t one already
+            if (markerInstance == null)
+                PlaceMarker(hitPoint);
             firstClickPos = hitPoint;
             firstClickedObject = hitObject;
         }
         else
         {
-            Destroy(markerInstance); // Removes the marker initially placed marker from first click
+            // Destroy previous marker
+            if (markerInstance != null)
+            {
+                Destroy(markerInstance);
+                markerInstance = null; // Reset marker instance
+            }
             Vector3 secondClickPos = hitPoint;
             if (firstClickedObject != null)
             {
