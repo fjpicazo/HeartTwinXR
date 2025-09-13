@@ -18,6 +18,7 @@ public class SlicerManager : MonoBehaviour
     public float markerSize = 0.05f;   
     public Color markerColor = Color.red;
 
+    private GameObject markerInstance;
     private Vector3? firstClickPos = null;
     private GameObject firstClickedObject = null;
 
@@ -39,8 +40,6 @@ public class SlicerManager : MonoBehaviour
 
     void HandleSliceClick(Vector3 hitPoint, GameObject hitObject)
     {
-        PlaceMarker(hitPoint);
-
         MeshFilter mf = hitObject.GetComponentInChildren<MeshFilter>();
         if (mf == null)
         {
@@ -50,17 +49,20 @@ public class SlicerManager : MonoBehaviour
 
         if (firstClickPos == null)
         {
+            PlaceMarker(hitPoint);
             firstClickPos = hitPoint;
             firstClickedObject = hitObject;
         }
         else
         {
+            Destroy(markerInstance); // Removes the marker initially placed marker from first click
             Vector3 secondClickPos = hitPoint;
             if (firstClickedObject != null)
             {
                 PerformSlice(firstClickPos.Value, secondClickPos, firstClickedObject);
             }
 
+            //Reset for next slice
             firstClickPos = null;
             firstClickedObject = null;
         }
@@ -106,7 +108,9 @@ public class SlicerManager : MonoBehaviour
         {
             CopyTransform(mf.transform, top.transform);
             top.name = target.name + "_Top";
-            RemoveCaps(top);
+
+            RemoveCaps(top); // removes slice cap
+
             GameObject wrappedTop = WrapWithCT(top);
             StartCoroutine(AssignConvexColliderSafely(wrappedTop, 0.001f));
         }
@@ -115,13 +119,16 @@ public class SlicerManager : MonoBehaviour
         {
             CopyTransform(mf.transform, bottom.transform);
             bottom.name = target.name + "_Bottom";
-            RemoveCaps(bottom);
+
+            RemoveCaps(bottom); // removes slice cap
+
             GameObject wrappedBottom = WrapWithCT(bottom);
             StartCoroutine(AssignConvexColliderSafely(wrappedBottom, 0.001f));
         }
 
         Destroy(target);
     }
+
 
     GameObject WrapWithCT(GameObject piece)
     {
@@ -158,11 +165,28 @@ public class SlicerManager : MonoBehaviour
     void RemoveCaps(GameObject obj)
     {
         MeshFilter mf = obj.GetComponent<MeshFilter>();
-        if (mf != null && mf.mesh.subMeshCount > 1)
-            mf.mesh.subMeshCount = 1;
+        Renderer rend = obj.GetComponent<Renderer>();
+
+        if (mf == null || rend == null) return;
+
+        Mesh mesh = mf.mesh;
+        Material[] mats = rend.materials;
+
+        // Cap is always the last submesh
+        if (mesh.subMeshCount > 1 && mats.Length > 1)
+        {
+            mesh.subMeshCount -= 1; // drop last submesh
+
+            Material[] newMats = new Material[mats.Length - 1];
+            for (int i = 0; i < newMats.Length; i++)
+                newMats[i] = mats[i];
+
+            rend.materials = newMats;
+        }
     }
 
-    // Coroutine for decimation + convex collider with safety checks
+
+    // Coroutine for decimation + convex collider assignment so it doesnt lag the main thread
     IEnumerator AssignConvexColliderSafely(GameObject wrapper, float quality)
     {
         if (wrapper == null) yield break;
@@ -262,28 +286,26 @@ public class SlicerManager : MonoBehaviour
 
     void PlaceMarker(Vector3 position)
     {
-        GameObject marker;
-
+ 
         if (markerPrefab != null)
         {
-            marker = Instantiate(markerPrefab, position, Quaternion.identity);
+            markerInstance = Instantiate(markerPrefab, position, Quaternion.identity);
         }
         else
         {
-            marker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            marker.transform.position = position;
-            marker.transform.localScale = Vector3.one * markerSize;
+            markerInstance = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            markerInstance.transform.position = position;
+            markerInstance.transform.localScale = Vector3.one * markerSize;
 
-            Renderer r = marker.GetComponent<Renderer>();
+            Renderer r = markerInstance.GetComponent<Renderer>();
             if (r != null)
             {
                 r.material = new Material(Shader.Find("Standard"));
                 r.material.color = markerColor;
             }
 
-            Destroy(marker.GetComponent<Collider>());
+            Destroy(markerInstance.GetComponent<Collider>());
         }
-
-        marker.name = "SliceMarker";
+        markerInstance.name = "SliceMarker";
     }
 }
