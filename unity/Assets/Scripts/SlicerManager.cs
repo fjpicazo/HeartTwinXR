@@ -47,11 +47,23 @@ public class SlicerManager : MonoBehaviour
         // PC input
         if (PCSliceObjAction.action.WasPressedThisFrame())
         {
-            Ray ray = Camera.main.ScreenPointToRay(
-                new Vector2(Screen.width / 2f, Screen.height / 2f)
-            );
+            Vector2 screenPos;
+
+            // Use mouse position if the cursor is visible and on screen
+            if (Mouse.current != null && Mouse.current.position.IsActuated())
+            {
+                screenPos = Mouse.current.position.ReadValue();
+            }
+            else
+            {
+                // Fallback to center of screen
+                screenPos = new Vector2(Screen.width / 2f, Screen.height / 2f);
+            }
+
+            Ray ray = Camera.main.ScreenPointToRay(screenPos);
             CheckSlice(ray);
         }
+
 
         // XR input
         if (XRSliceObjAction.action.WasPressedThisFrame() && rightController != null)
