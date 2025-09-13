@@ -64,6 +64,7 @@
     <Compile Include="Assets\ThirdPartyPackages\ezy-slice-master\EzySlice\SlicerExtensions.cs" />
     <Compile Include="Assets\ThirdPartyPackages\ezy-slice-master\EzySlice\Framework\Line.cs" />
     <Compile Include="Assets\Scripts\UI\Organlibrary\OrganGroupData.cs" />
+    <Compile Include="Assets\Scripts\MeshSimplificationHelper.cs" />
     <Compile Include="Assets\ThirdPartyPackages\OBJImport\TextureLoader\BMPLoader.cs" />
     <Compile Include="Assets\ThirdPartyPackages\OBJImport\TextureLoader\DDSLoader.cs" />
     <Compile Include="Assets\Scripts\VR_Or_PC_Player_Controls\CanvasCameraAssigner.cs" />

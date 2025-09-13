@@ -5,6 +5,7 @@ using UnityEngine.InputSystem;
 using Debug = UnityEngine.Debug;
 using UnityMeshSimplifier;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 public class SlicerManager : MonoBehaviour
 {
     [Header("Slicing Settings")]
@@ -162,46 +163,19 @@ public class SlicerManager : MonoBehaviour
     }
 
     // Coroutine for decimation + convex collider with safety checks
-   IEnumerator AssignConvexColliderSafely(GameObject wrapper, float quality)
-{
-    if (wrapper == null) yield break;
-
-    MeshFilter mf = wrapper.GetComponentInChildren<MeshFilter>();
-    if (mf == null || mf.sharedMesh == null) yield break;
-
-    // Copy mesh
-    Mesh meshCopy = Instantiate(mf.sharedMesh);
-    yield return null;
-
-    // Remove degenerate triangles
-    List<int> cleanTris = new List<int>();
-    int[] tris = meshCopy.triangles;
-    Vector3[] verts = meshCopy.vertices;
-
-    for (int i = 0; i < tris.Length; i += 3)
+    IEnumerator AssignConvexColliderSafely(GameObject wrapper, float quality)
     {
-        if (i + 2 >= tris.Length) continue;
-        int a = tris[i], b = tris[i + 1], c = tris[i + 2];
+        if (wrapper == null) yield break;
 
-        // Skip degenerate triangles
-        if (a == b || b == c || a == c) continue;
-        if (a >= verts.Length || b >= verts.Length || c >= verts.Length) continue;
+        MeshFilter mf = wrapper.GetComponentInChildren<MeshFilter>();
+        if (mf == null || mf.sharedMesh == null) yield break;
 
-        cleanTris.Add(a); cleanTris.Add(b); cleanTris.Add(c);
+        // Copy mesh
+        Mesh meshCopy = Instantiate(mf.sharedMesh);
+        yield return null;
 
-        if (i % 3000 == 0) yield return null; // yield often
-    }
+        Mesh simplifiedMesh = meshCopy;
 
-    meshCopy.triangles = cleanTris.ToArray();
-    meshCopy.RecalculateBounds();
-    meshCopy.RecalculateNormals();
-    yield return null;
-
-    Mesh simplifiedMesh = meshCopy;
-
-    // Only simplify if the mesh is large enough
-    if (meshCopy.vertexCount >= 20 && cleanTris.Count >= 3)
-    {
         MeshSimplifier simplifier = null;
         bool simplificationSucceeded = false;
 
@@ -218,35 +192,71 @@ public class SlicerManager : MonoBehaviour
         // Yield outside try-catch
         yield return null;
 
+        // The Simplification Task should be started outside of the main try-catch block
+        Task<MeshSimplifier> simplifyTask = null;
         if (simplifier != null)
         {
             try
             {
-                simplifier.SimplifyMesh(quality);
-                simplifiedMesh = simplifier.ToMesh();
-                simplifiedMesh.RecalculateBounds();
-                simplifiedMesh.RecalculateNormals();
-                simplificationSucceeded = true;
+                // Start the asynchronous task. This line is safe.
+                simplifyTask = MeshSimplificationHelper.SimplifyMeshAsync(simplifier, quality);
             }
             catch (System.Exception e)
             {
-                Debug.LogWarning($"Mesh simplification failed, using original mesh: {e.Message}");
+                // This catch block handles any error that occurs while *starting* the task
+                Debug.LogWarning($"Failed to start mesh simplification task: {e.Message}");
             }
         }
 
-        // Yield after simplification
+        // 4. Wait for the task to complete outside the try-catch block.
+        // The `while` loop is now safe to use.
+        if (simplifyTask != null)
+        {
+            while (!simplifyTask.IsCompleted)
+            {
+                yield return null; // Wait for the next frame.
+            }
+        }
+
+        // Now, process the results of the completed task inside a new try-catch block
+        // to handle potential errors during result retrieval.
+        try
+        {
+            if (simplifyTask != null && simplifyTask.IsCompletedSuccessfully)
+            {
+                MeshSimplifier simplifiedResult = simplifyTask.Result;
+                if (simplifiedResult != null)
+                {
+                    simplifiedMesh = simplifiedResult.ToMesh();
+                    simplifiedMesh.RecalculateBounds();
+                    simplifiedMesh.RecalculateNormals();
+                    simplificationSucceeded = true;
+                }
+                else
+                {
+                    Debug.LogWarning("Mesh simplification task failed, using original mesh.");
+                }
+            }
+            else
+            {
+                // This handles cases where the task was canceled or failed in a way
+                // not caught by IsCompletedSuccessfully.
+                Debug.LogWarning("Mesh simplification task did not complete successfully. Using original mesh.");
+            }
+        }
+        catch (System.Exception e)
+        {
+            // This catch block handles any error that occurs while *getting* the results.
+            Debug.LogWarning($"Mesh simplification failed during result retrieval: {e.Message}");
+        }
+
+        MeshCollider mc = wrapper.GetComponent<MeshCollider>();
+        mc.sharedMesh = null; // Clear existing mesh to avoid issues
+        mc.convex = true;
+        mc.sharedMesh = simplifiedMesh ;
+        // Yield after simplification and result processing.
         yield return null;
     }
-
-    // Assign convex MeshCollider
-    MeshCollider mc = wrapper.GetComponent<MeshCollider>();
-    if (mc == null) mc = wrapper.AddComponent<MeshCollider>();
-    mc.sharedMesh = simplifiedMesh;
-    mc.convex = true;
-
-    yield return null;
-}
-
 
 
 
