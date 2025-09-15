@@ -1,97 +1,106 @@
-import os
-import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox
-import multiprocessing
+import os
+import subprocess
+import glob
 
-# Add this at the top to fix Windows multiprocessing issues
-if __name__ == "__main__":
-    multiprocessing.freeze_support()
+# ---------------------------------------
+# Path helpers (based on your repo layout)
+# gui.py : .../viewer/CT_Uploader_App/gui.py
+# exe   : .../CT_Project/My project.exe
+# out   : .../scanToObjOutput/<case>
+# ---------------------------------------
 
-# The functions you need to import from your other files
-from bodySegmentator import main as segment_to_objs
-from AIClassifier.AIClassifier import run_ai_classifier
+def get_repo_root() -> str:
+    here = os.path.dirname(os.path.abspath(__file__))         # .../viewer/CT_Uploader_App
+    return os.path.abspath(os.path.join(here, "..", ".."))    # repo root
 
-APP_TITLE = "CT Uploader App"
+def get_exe_path() -> str:
+    return os.path.abspath(os.path.join(get_repo_root(), "CT_Project", "My project.exe"))
 
+def get_export_folder(case_name: str) -> str:
+    # Where we want the OBJ meshes written
+    return os.path.abspath(os.path.join(get_repo_root(), "scanToObjOutput", case_name))
+
+
+# ---------------------------------------
+# Segmentator bridge (uses bodySegmentator.main)
+# ---------------------------------------
+def run_segmentator(nifti_path: str, export_folder: str):
+    """
+    Calls bodySegmentator.main(nifti_path, export_folder) from the repo root so
+    its internal relative paths (e.g., scanToObjOutput/segmentationMask) resolve.
+    Returns a list of OBJ files created in export_folder.
+    """
+    try:
+        import bodySegmentator as bs  # bodySegmentator.py is next to gui.py per your screenshot
+    except Exception as e:
+        raise RuntimeError(f"Could not import bodySegmentator.py: {e}")
+
+    # Ensure we run from the repo root so relative paths inside bodySegmentator work
+    repo_root = get_repo_root()
+    prev_cwd = os.getcwd()
+    os.makedirs(export_folder, exist_ok=True)
+
+    try:
+        os.chdir(repo_root)
+        bs.main(nifti_path, export_folder)   # your function signature
+    finally:
+        os.chdir(prev_cwd)
+
+    # Collect any .obj files that landed in the export folder
+    objs = sorted(glob.glob(os.path.join(export_folder, "*.obj")))
+    return objs
+
+
+# ---------------------------------------
+# Actions
+# ---------------------------------------
 def browse_file():
-    path = filedialog.askopenfilename(
-        title="Select NIfTI file",
-        filetypes=[("NIfTI files", "*.nii *.nii.gz")]
-    )
-    if not path:
+    file_path = filedialog.askopenfilename(filetypes=[("NIfTI files", "*.nii *.nii.gz")])
+    if not file_path:
         return
 
-    # Compute output dir ../shared_output/<basename>
-    base = os.path.basename(path)
-    base_no_ext = base.replace(".nii.gz", "").replace(".nii", "")
-    export_folder = os.path.join("..", "shared_output", base_no_ext)
+    base_name = os.path.basename(file_path).replace(".nii.gz", "").replace(".nii", "")
+    export_folder = get_export_folder(base_name)
     os.makedirs(export_folder, exist_ok=True)
-    
-    # CRITICAL FIX: Create a file path for the classifier output
-    classifier_output_path = os.path.join(export_folder, "classifier_results.txt")
 
-    # Kick off background work
-    run_in_background(
-        nifti_path=path, 
-        export_folder=export_folder, 
-        classifier_output_path=classifier_output_path
-    )
+    try:
+        exported_objs = run_segmentator(file_path, export_folder)
+        count = len(exported_objs)
+        if count > 0:
+            messagebox.showinfo("Success", f"Exported {count} OBJ files to:\n{export_folder}")
+        else:
+            messagebox.showwarning("No Structures Found", "No OBJ files were produced.")
+    except Exception as e:
+        messagebox.showerror("Error", f"Something went wrong:\n{e}")
 
-def run_in_background(nifti_path: str, export_folder: str, classifier_output_path: str):
-    # Disable UI and show status
-    browse_btn.config(state="disabled")
-    status_var.set("Processing… this can take a few minutes.")
-    root.update_idletasks()
+def launch_project():
+    try:
+        exe_path = get_exe_path()
+        if not os.path.exists(exe_path):
+            messagebox.showerror("Error", f"Executable not found:\n{exe_path}")
+            return
+        subprocess.Popen([exe_path], cwd=os.path.dirname(exe_path))  # Unity needs its working dir
+        messagebox.showinfo("Launching", f"Started:\n{exe_path}")
+    except Exception as e:
+        messagebox.showerror("Error", f"Failed to launch project:\n{e}")
 
-    def worker():
-        try:
-            # CRITICAL FIX: Pass the complete file path
-            detected_diseases = run_ai_classifier(nifti_path, classifier_output_path)
-            exported = segment_to_objs(nifti_path, export_folder)
-            
-            # Post result back to UI thread
-            root.after(0, on_success, exported, export_folder, detected_diseases)
-        except Exception as e:
-            root.after(0, on_error, e)
-        finally:
-            root.after(0, on_done)
 
-    threading.Thread(target=worker, daemon=True).start()
+# ---------------------------------------
+# GUI
+# ---------------------------------------
+root = tk.Tk()
+root.title("CT Uploader App")
+root.geometry("380x220")
 
-def on_success(_, export_folder, detected_diseases):
-    # This function is now updated to show the detected diseases as well
-    messagebox.showinfo(
-        "Success",
-        f"Export finished.\nDetected diseases: {', '.join(detected_diseases)}\nFiles are in:\n{os.path.abspath(export_folder)}"
-    )
-    status_var.set(f"Done. Saved to {os.path.abspath(export_folder)}")
+label = tk.Label(root, text="Upload CT Scan (.nii or .nii.gz)")
+label.pack(pady=12)
 
-def on_error(err: Exception):
-    messagebox.showerror("Error", f"Something went wrong:\n{err}")
-    status_var.set("Error during processing.")
+button = tk.Button(root, text="Browse and Upload", command=browse_file, width=28)
+button.pack(pady=6)
 
-def on_done():
-    browse_btn.config(state="normal")
+launch_button = tk.Button(root, text="Launch Heart Buddy", command=launch_project, width=28)
+launch_button.pack(pady=10)
 
-def main():
-    global root, browse_btn, status_var
-    # ----------------- GUI -----------------
-    root = tk.Tk()
-    root.title(APP_TITLE)
-    root.geometry("380x170")
-
-    title_lbl = tk.Label(root, text="Upload CT Scan (.nii or .nii.gz)")
-    title_lbl.pack(pady=10)
-
-    browse_btn = tk.Button(root, text="Browse and Upload", command=browse_file, width=25)
-    browse_btn.pack(pady=5)
-
-    status_var = tk.StringVar(value="Idle.")
-    status_lbl = tk.Label(root, textvariable=status_var, fg="gray")
-    status_lbl.pack(pady=8)
-
-    root.mainloop()
-
-if __name__ == "__main__":
-    main()
+root.mainloop()
