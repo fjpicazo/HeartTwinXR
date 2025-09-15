@@ -17,8 +17,8 @@ public class LLMManager : MonoBehaviour
     public string flaskAppPathEditor = @"C:\path\to\your\flask_app.py";
 
     [Header("Flask Build/Exe Mode Settings")]
-    public string pythonExeBuild = @"python"; // or path to packaged flask_app.exe
-    public string flaskAppPathBuild = @"flask_app.py"; // relative path in build folder
+    [Tooltip("Path to the Flask EXE. Editable in Inspector.")]
+    public string flaskExeBuild = @"D:\My Stuff\Coding\Senior-Design-Project\backend\heartBuddyFlaskAPI.exe";
 
     private Process flaskProcess;
 
@@ -46,7 +46,7 @@ public class LLMManager : MonoBehaviour
         }
         else
         {
-            Destroy(gameObject); // ensure only one instance exists
+            Destroy(gameObject);
         }
     }
 
@@ -57,23 +57,32 @@ public class LLMManager : MonoBehaviour
 
     private void LaunchFlask()
     {
-        string pythonExe;
-        string flaskAppPath;
-
 #if UNITY_EDITOR
-        pythonExe = pythonExeEditor;
-        flaskAppPath = flaskAppPathEditor;
-#else
-        pythonExe = pythonExeBuild;
-        flaskAppPath = flaskAppPathBuild;
-#endif
+        // First try EXE
+        if (!string.IsNullOrEmpty(flaskExeBuild))
+        {
+            if (TryLaunchExe(flaskExeBuild))
+                return; // success
+        }
 
+        // Fallback to Python
+        TryLaunchPython(pythonExeEditor, flaskAppPathEditor);
+#else
+        // Build/exe mode
+        if (!string.IsNullOrEmpty(flaskExeBuild))
+        {
+            TryLaunchExe(flaskExeBuild);
+        }
+#endif
+    }
+
+    private bool TryLaunchExe(string exePath)
+    {
         try
         {
             ProcessStartInfo startInfo = new ProcessStartInfo
             {
-                FileName = pythonExe,
-                Arguments = flaskAppPath,
+                FileName = exePath,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -83,11 +92,38 @@ public class LLMManager : MonoBehaviour
             flaskProcess = new Process { StartInfo = startInfo };
             flaskProcess.Start();
 
-            Debug.Log($"🚀 Flask server launched: {pythonExe} {flaskAppPath}");
+            Debug.Log($"🚀 Flask EXE launched: {exePath}");
+            return true;
         }
         catch (Exception ex)
         {
-            Debug.LogError($"❌ Failed to launch Flask: {ex.Message}");
+            Debug.LogWarning($"⚠️ Failed to launch Flask EXE: {ex.Message}");
+            return false;
+        }
+    }
+
+    private void TryLaunchPython(string pythonExe, string scriptPath)
+    {
+        try
+        {
+            ProcessStartInfo startInfo = new ProcessStartInfo
+            {
+                FileName = pythonExe,
+                Arguments = scriptPath,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+
+            flaskProcess = new Process { StartInfo = startInfo };
+            flaskProcess.Start();
+
+            Debug.Log($"🚀 Flask Python server launched: {pythonExe} {scriptPath}");
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError($"❌ Failed to launch Flask via Python: {ex.Message}");
         }
     }
 

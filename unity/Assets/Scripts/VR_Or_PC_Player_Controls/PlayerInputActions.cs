@@ -126,6 +126,15 @@ public partial class @PlayerInputActions: IInputActionCollection2, IDisposable
                     ""processors"": """",
                     ""interactions"": """",
                     ""initialStateCheck"": false
+                },
+                {
+                    ""name"": ""GrabObj"",
+                    ""type"": ""Button"",
+                    ""id"": ""d981d25f-ac49-499f-ab3f-86d32661a999"",
+                    ""expectedControlType"": """",
+                    ""processors"": """",
+                    ""interactions"": """",
+                    ""initialStateCheck"": false
                 }
             ],
             ""bindings"": [
@@ -227,6 +236,17 @@ public partial class @PlayerInputActions: IInputActionCollection2, IDisposable
                     ""action"": ""SliceObj"",
                     ""isComposite"": false,
                     ""isPartOfComposite"": false
+                },
+                {
+                    ""name"": """",
+                    ""id"": ""c843c81f-c217-499b-bf7c-a0df95e2b4ca"",
+                    ""path"": ""<Keyboard>/e"",
+                    ""interactions"": """",
+                    ""processors"": """",
+                    ""groups"": """",
+                    ""action"": ""GrabObj"",
+                    ""isComposite"": false,
+                    ""isPartOfComposite"": false
                 }
             ]
         },
@@ -315,6 +335,7 @@ public partial class @PlayerInputActions: IInputActionCollection2, IDisposable
         m_Player_Look = m_Player.FindAction("Look", throwIfNotFound: true);
         m_Player_Jump = m_Player.FindAction("Jump", throwIfNotFound: true);
         m_Player_SliceObj = m_Player.FindAction("SliceObj", throwIfNotFound: true);
+        m_Player_GrabObj = m_Player.FindAction("GrabObj", throwIfNotFound: true);
         // XR
         m_XR = asset.FindActionMap("XR", throwIfNotFound: true);
         m_XR_OpenLLM = m_XR.FindAction("OpenLLM", throwIfNotFound: true);
@@ -408,6 +429,7 @@ public partial class @PlayerInputActions: IInputActionCollection2, IDisposable
     private readonly InputAction m_Player_Look;
     private readonly InputAction m_Player_Jump;
     private readonly InputAction m_Player_SliceObj;
+    private readonly InputAction m_Player_GrabObj;
     /// <summary>
     /// Provides access to input actions defined in input action map "Player".
     /// </summary>
@@ -435,6 +457,10 @@ public partial class @PlayerInputActions: IInputActionCollection2, IDisposable
         /// Provides access to the underlying input action "Player/SliceObj".
         /// </summary>
         public InputAction @SliceObj => m_Wrapper.m_Player_SliceObj;
+        /// <summary>
+        /// Provides access to the underlying input action "Player/GrabObj".
+        /// </summary>
+        public InputAction @GrabObj => m_Wrapper.m_Player_GrabObj;
         /// <summary>
         /// Provides access to the underlying input action map instance.
         /// </summary>
@@ -473,6 +499,9 @@ public partial class @PlayerInputActions: IInputActionCollection2, IDisposable
             @SliceObj.started += instance.OnSliceObj;
             @SliceObj.performed += instance.OnSliceObj;
             @SliceObj.canceled += instance.OnSliceObj;
+            @GrabObj.started += instance.OnGrabObj;
+            @GrabObj.performed += instance.OnGrabObj;
+            @GrabObj.canceled += instance.OnGrabObj;
         }
 
         /// <summary>
@@ -496,6 +525,9 @@ public partial class @PlayerInputActions: IInputActionCollection2, IDisposable
             @SliceObj.started -= instance.OnSliceObj;
             @SliceObj.performed -= instance.OnSliceObj;
             @SliceObj.canceled -= instance.OnSliceObj;
+            @GrabObj.started -= instance.OnGrabObj;
+            @GrabObj.performed -= instance.OnGrabObj;
+            @GrabObj.canceled -= instance.OnGrabObj;
         }
 
         /// <summary>
@@ -767,6 +799,13 @@ public partial class @PlayerInputActions: IInputActionCollection2, IDisposable
         /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
         /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
         void OnSliceObj(InputAction.CallbackContext context);
+        /// <summary>
+        /// Method invoked when associated input action "GrabObj" is either <see cref="UnityEngine.InputSystem.InputAction.started" />, <see cref="UnityEngine.InputSystem.InputAction.performed" /> or <see cref="UnityEngine.InputSystem.InputAction.canceled" />.
+        /// </summary>
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.started" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.performed" />
+        /// <seealso cref="UnityEngine.InputSystem.InputAction.canceled" />
+        void OnGrabObj(InputAction.CallbackContext context);
     }
     /// <summary>
     /// Interface to implement callback methods for all input action callbacks associated with input actions defined by "XR" which allows adding and removing callbacks.
