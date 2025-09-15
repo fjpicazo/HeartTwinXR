@@ -3,13 +3,13 @@ import numpy as np
 import nibabel as nib
 from skimage import measure
 import trimesh
-from totalsegmentator.python_api import totalsegmentator 
+from scipy.ndimage import gaussian_filter
+from totalsegmentator.python_api import totalsegmentator
 
 
-
-
-
-
+# ---------------------------
+# Set model dir
+# ---------------------------
 def set_model_dir(model_dir="models/totalsegmentator"):
     """
     Ensures TOTALSEG_HOME_DIR is set.
@@ -23,7 +23,7 @@ def set_model_dir(model_dir="models/totalsegmentator"):
 # ---------------------------
 # Run TotalSegmentator
 # ---------------------------
-def run_totalsegmentator(ct_path, seg_output_dir, task="total", fast=True):
+def run_totalsegmentator(ct_path, seg_output_dir, task="total", fast=False):
     """
     Runs TotalSegmentator on the given CT scan.
     Produces segmentation masks (one NIfTI per organ) in seg_output_dir.
@@ -61,19 +61,16 @@ def save_to_obj(verts, faces, output_path):
 
 # ---------------------------
 # Main
-# --------------------------
+# ---------------------------
 def main(ct_path, output_dir):
-
-
     # sets model directory 
     set_model_dir(model_dir="models/totalsegmentator")
 
     seg_dir = "scanToObjOutput/segmentationMask"
-
     os.makedirs(output_dir, exist_ok=True)
 
     # Step 1: Run segmentation
-    run_totalsegmentator(ct_path, seg_dir, task="total", fast=True)
+    run_totalsegmentator(ct_path, seg_dir, task="total", fast=True)  
 
     # Step 2: Process each organ mask
     for file in os.listdir(seg_dir):
@@ -93,14 +90,28 @@ def main(ct_path, output_dir):
         spacing = np.abs(np.diag(affine))[:3]
 
         try:
-            verts, faces, normals, values = measure.marching_cubes(
-                binary_mask.astype(np.float32),
+            #--- Smoothed mesh (apply Gaussian blur before marching cubes)
+            smoothed = gaussian_filter(binary_mask.astype(np.float32), sigma=1)
+            verts_smooth, faces_smooth, normals, values = measure.marching_cubes(
+                smoothed,
                 level=0.5,
                 spacing=spacing
             )
-            save_to_obj(verts, faces, os.path.join(output_dir, f"{label_name}.obj"))
+            save_to_obj(verts_smooth, faces_smooth, os.path.join(output_dir, f"{label_name}_smooth.obj"))
+            
+
         except Exception as e:
             print(f"❌ Failed mesh for {label_name}: {e}")
+
     print("✅ All meshes processed.")
     return True
 
+
+# ---------------------------
+# Run example
+# ---------------------------
+if __name__ == "__main__":
+    # Replace with your CT scan path
+    ct_path = "scanToObjOutput/input_scan.nii.gz"
+    output_dir = "scanToObjOutput/meshes"
+    main(ct_path, output_dir)
