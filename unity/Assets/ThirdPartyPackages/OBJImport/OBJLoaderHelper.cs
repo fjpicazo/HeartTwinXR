@@ -77,7 +77,15 @@ namespace Dummiesman
 
         public static Material CreateNullMaterial()
         {
-            return new Material(Shader.Find("Standard (Specular setup)"));
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+                shader = Shader.Find("Standard (Specular setup)");
+            if (shader == null)
+                shader = Shader.Find("Standard"); 
+            if (shader == null)
+                shader = Shader.Find("Unlit/Color"); // last-resort fallback
+
+            return new Material(shader);
         }
 
         public static Vector3 VectorFromStrArray(string[] cmps)

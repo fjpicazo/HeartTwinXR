@@ -18,28 +18,44 @@ public class RuntimeCtScanLoader : MonoBehaviour
 
     void Start()
     {
+        Debug.Log("🚀 RuntimeCtScanLoader starting...");
+
         // Load references from Resources
         autoMaterial = Resources.Load<Material>(materialPath);
-        componentsPrefab = Resources.Load<GameObject>(componentsPrefabPath);
+        Debug.Log(autoMaterial != null 
+            ? $"✅ Loaded material at Resources/{materialPath}" 
+            : $"❌ Could not find material at Resources/{materialPath}");
 
-        if (autoMaterial == null)
-            Debug.LogError($"❌ Could not find material at Resources/{materialPath}");
-        if (componentsPrefab == null)
-            Debug.LogError($"❌ Could not find prefab at Resources/{componentsPrefabPath}");
+        componentsPrefab = Resources.Load<GameObject>(componentsPrefabPath);
+        Debug.Log(componentsPrefab != null 
+            ? $"✅ Loaded prefab at Resources/{componentsPrefabPath}" 
+            : $"❌ Could not find prefab at Resources/{componentsPrefabPath}");
 
         // Ensure CT_Model root exists
         sceneParent = GameObject.Find("CT_Model");
         if (sceneParent == null)
+        {
             sceneParent = new GameObject("CT_Model");
+            Debug.Log("🆕 Created new CT_Model parent object");
+        }
+        else
+        {
+            Debug.Log("📂 Found existing CT_Model parent object");
+        }
 
         // ✅ Resolve models folder depending on platform
         string fullPath = ResolveModelsPath();
+        Debug.Log($"🔍 Looking for CT models in: {fullPath}");
 
         // Load all OBJ models in folder
         if (Directory.Exists(fullPath))
         {
-            foreach (string file in Directory.GetFiles(fullPath, "*.obj"))
+            string[] files = Directory.GetFiles(fullPath, "*.obj");
+            Debug.Log($"📂 Found {files.Length} OBJ file(s) in {fullPath}");
+
+            foreach (string file in files)
             {
+                Debug.Log($"➡️ Processing file: {file}");
                 LoadCtModel(file);
             }
         }

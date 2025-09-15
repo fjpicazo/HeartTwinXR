@@ -3094,7 +3094,7 @@ GameObject:
   - component: {fileID: 925166089}
   m_Layer: 0
   m_Name: CT_Model
-  m_TagString: Slicable
+  m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -7191,7 +7191,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7934271086012116193, guid: c4d2bbf9e1b0e439f88b450699f0421c, type: 3}
       propertyPath: m_TagString
-      value: Slicable
+      value: Sliceable
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -7212,7 +7212,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 125253355010574720, guid: 63c72821213104bcb84d6b715a57b756, type: 3}
       propertyPath: m_TagString
-      value: Slicable
+      value: Sliceable
       objectReference: {fileID: 0}
     - target: {fileID: 4061417453812905588, guid: 63c72821213104bcb84d6b715a57b756, type: 3}
       propertyPath: m_LocalPosition.x
@@ -7308,7 +7308,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2628492503825288193, guid: aa6b9320a1b3f4193909feaf5c5bc450, type: 3}
       propertyPath: m_TagString
-      value: Slicable
+      value: Sliceable
       objectReference: {fileID: 0}
     - target: {fileID: 3392992295133318905, guid: aa6b9320a1b3f4193909feaf5c5bc450, type: 3}
       propertyPath: m_LocalPosition.x
@@ -7409,7 +7409,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7775975604596353551, guid: 3c8d17721d4644096aa76177098a4cba, type: 3}
       propertyPath: m_TagString
-      value: Slicable
+      value: Sliceable
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -7470,7 +7470,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8783561509774828333, guid: a3b94edff4b2b474e9500ad51d4041db, type: 3}
       propertyPath: m_TagString
-      value: Slicable
+      value: Sliceable
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -7491,7 +7491,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 878502304146369308, guid: 5891aca8930fa44f99a2af4f1539fcc9, type: 3}
       propertyPath: m_TagString
-      value: Slicable
+      value: Sliceable
       objectReference: {fileID: 0}
     - target: {fileID: 5713097014325790416, guid: 5891aca8930fa44f99a2af4f1539fcc9, type: 3}
       propertyPath: m_LocalPosition.x
@@ -7552,7 +7552,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1232348168773463019, guid: d7d810a3d2dc34f408eea40d38496030, type: 3}
       propertyPath: m_TagString
-      value: Slicable
+      value: Sliceable
       objectReference: {fileID: 0}
     - target: {fileID: 8462151162691509308, guid: d7d810a3d2dc34f408eea40d38496030, type: 3}
       propertyPath: m_LocalPosition.x
