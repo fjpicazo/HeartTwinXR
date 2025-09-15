@@ -9,6 +9,7 @@ public class NewInputPlayerController : MonoBehaviour
     public Transform playerCamera;
     public float lookSensitivity = 2.5f;
     public float lookClamp = 90f;
+    public float controllerLookSensitivity = 150f; // for gamepad sticks
 
     [Header("Movement Settings")]
     public float walkSpeed = 6f;
@@ -38,12 +39,16 @@ public class NewInputPlayerController : MonoBehaviour
     void OnEnable()
     {
         inputActions.Player.Enable();
+
+        // Movement
         inputActions.Player.Move.performed += ctx => moveInput = ctx.ReadValue<Vector2>();
         inputActions.Player.Move.canceled += _ => moveInput = Vector2.zero;
 
+        // Look
         inputActions.Player.Look.performed += ctx => lookInput = ctx.ReadValue<Vector2>();
         inputActions.Player.Look.canceled += _ => lookInput = Vector2.zero;
 
+        // Jump
         inputActions.Player.Jump.performed += _ => TryJump();
     }
 
@@ -64,13 +69,12 @@ public class NewInputPlayerController : MonoBehaviour
             Cursor.visible = true;
         }
 
+        // Left click raycast
         if (Mouse.current.leftButton.wasPressedThisFrame)
-{
+        {
             // 🚫 Prevent raycast if clicking on UI
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
-            {
                 return;
-            }
 
             Ray ray;
 
@@ -88,7 +92,6 @@ public class NewInputPlayerController : MonoBehaviour
             {
                 GameObject clickedObject = hit.collider.gameObject;
                 Debug.Log($"🖱️ Clicked on: {clickedObject.name}");
-
                 clickedObject.GetComponent<LLMClickable>()?.OnClicked();
             }
         }
@@ -96,22 +99,31 @@ public class NewInputPlayerController : MonoBehaviour
 
     private void HandleLook()
     {
-        Vector2 mouse = lookInput * lookSensitivity * Time.deltaTime;
+        // Distinguish between mouse and controller look
+        Vector2 mouseDelta = lookInput * lookSensitivity; // raw mouse delta
+        Vector2 stickDelta = lookInput * controllerLookSensitivity * Time.deltaTime; // controller stick needs deltaTime
 
-        cameraPitch -= mouse.y;
+        Vector2 look = Mouse.current != null && Mouse.current.delta.IsActuated()
+            ? mouseDelta
+            : stickDelta;
+
+        // Clamp rare spikes (safety)
+        look = Vector2.ClampMagnitude(look, 50f);
+
+        // Apply pitch (camera up/down)
+        cameraPitch -= look.y;
         cameraPitch = Mathf.Clamp(cameraPitch, -lookClamp, lookClamp);
-
         playerCamera.localEulerAngles = Vector3.right * cameraPitch;
-        transform.Rotate(Vector3.up * mouse.x);
+
+        // Apply yaw (player left/right)
+        transform.Rotate(Vector3.up * look.x);
     }
 
     private void HandleMovement()
     {
         isGrounded = Physics.CheckSphere(groundCheck.position, groundRadius, groundLayer);
         if (isGrounded && velocity.y < 0f)
-        {
             velocity.y = -2f;
-        }
 
         Vector3 move = transform.right * moveInput.x + transform.forward * moveInput.y;
         controller.Move(move * walkSpeed * Time.deltaTime);
@@ -123,8 +135,6 @@ public class NewInputPlayerController : MonoBehaviour
     private void TryJump()
     {
         if (isGrounded)
-        {
             velocity.y = Mathf.Sqrt(jumpHeight * -2f * gravity);
-        }
     }
 }

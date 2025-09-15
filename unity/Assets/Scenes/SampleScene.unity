@@ -5926,8 +5926,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   playerCamera: {fileID: 330585546}
-  lookSensitivity: 10
+  lookSensitivity: 0.05
   lookClamp: 95
+  controllerLookSensitivity: 150
   walkSpeed: 6
   jumpHeight: 3
   gravity: -9.81
