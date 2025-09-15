@@ -77,7 +77,7 @@ public class SlicerManager : MonoBehaviour
     {
         if (Physics.Raycast(ray, out RaycastHit hit, distance))
         {
-            if (hit.collider.CompareTag("Slicable"))
+            if (hit.collider.CompareTag("Sliceable"))
             {
                 HandleSliceClick(hit.point, hit.collider.gameObject);
             }
@@ -196,7 +196,7 @@ public class SlicerManager : MonoBehaviour
 
         wrapper.transform.localScale = Vector3.one;
         wrapper.name = piece.name;
-        wrapper.tag = "Slicable";
+        wrapper.tag = "Sliceable";
 
         piece.transform.SetParent(wrapper.transform, true);
 

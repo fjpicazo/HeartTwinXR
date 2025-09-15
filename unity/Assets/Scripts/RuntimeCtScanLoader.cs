@@ -65,7 +65,7 @@ public class RuntimeCtScanLoader : MonoBehaviour
         // ✅ Instantiate components prefab
         GameObject componentsInstance = Instantiate(componentsPrefab, sceneParent.transform);
         componentsInstance.name = Path.GetFileNameWithoutExtension(filePath);
-
+        componentsInstance.tag = "Sliceable";
         // ✅ Move imported mesh into components prefab
         if (imported.transform.childCount > 0)
         {
@@ -83,7 +83,7 @@ public class RuntimeCtScanLoader : MonoBehaviour
             if (mf != null && mc != null)
                 mc.sharedMesh = mf.sharedMesh;
         }
-
+        
         // Cleanup wrapper
         Destroy(imported);
 

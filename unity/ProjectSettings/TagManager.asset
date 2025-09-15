@@ -5,6 +5,7 @@ TagManager:
   serializedVersion: 3
   tags:
   - Slicable
+  - Sliceable
   layers:
   - Default
   - TransparentFX

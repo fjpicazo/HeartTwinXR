@@ -56,7 +56,7 @@ public class AutoAssignToCtScan : AssetPostprocessor
                 GameObject componentsInstance = (GameObject)PrefabUtility.InstantiatePrefab(componentsPrefab);
                 componentsInstance.name = prefab.name;
                 componentsInstance.transform.SetParent(sceneParent.transform, false);
-
+                componentsInstance.tag = "Sliceable";
                 // ✅ Move the mesh inside the components prefab (child of instanceInScene)
                 if (instanceInScene.transform.childCount > 0)
                 {
