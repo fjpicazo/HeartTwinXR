@@ -2,13 +2,25 @@
 using UnityEngine.Networking;
 using System;
 using System.Collections;
-
+using System.Diagnostics;
+using Debug = UnityEngine.Debug;
 
 public class LLMManager : MonoBehaviour
 {
+    public static LLMManager Instance; // global singleton
 
-    public static LLMManager Instance; //makes it so the manager can be called globally with LLMManager.instance
+    [Header("API Settings")]
     [SerializeField] private string apiUrl = "http://localhost:5000";
+
+    [Header("Flask Editor Mode Settings")]
+    public string pythonExeEditor = @"C:\Users\YourName\AppData\Local\Programs\Python\Python311\python.exe";
+    public string flaskAppPathEditor = @"C:\path\to\your\flask_app.py";
+
+    [Header("Flask Build/Exe Mode Settings")]
+    public string pythonExeBuild = @"python"; // or path to packaged flask_app.exe
+    public string flaskAppPathBuild = @"flask_app.py"; // relative path in build folder
+
+    private Process flaskProcess;
 
     [Serializable]
     private class PromptData
@@ -25,14 +37,71 @@ public class LLMManager : MonoBehaviour
         public string followUp2;
     }
 
-
     void Awake()
     {
         if (Instance == null)
+        {
             Instance = this;
+            DontDestroyOnLoad(gameObject);
+        }
         else
-            Destroy(gameObject); // ensure only one instance of this exists at runtime
+        {
+            Destroy(gameObject); // ensure only one instance exists
+        }
     }
+
+    void Start()
+    {
+        LaunchFlask();
+    }
+
+    private void LaunchFlask()
+    {
+        string pythonExe;
+        string flaskAppPath;
+
+#if UNITY_EDITOR
+        pythonExe = pythonExeEditor;
+        flaskAppPath = flaskAppPathEditor;
+#else
+        pythonExe = pythonExeBuild;
+        flaskAppPath = flaskAppPathBuild;
+#endif
+
+        try
+        {
+            ProcessStartInfo startInfo = new ProcessStartInfo
+            {
+                FileName = pythonExe,
+                Arguments = flaskAppPath,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+
+            flaskProcess = new Process { StartInfo = startInfo };
+            flaskProcess.Start();
+
+            Debug.Log($"🚀 Flask server launched: {pythonExe} {flaskAppPath}");
+        }
+        catch (Exception ex)
+        {
+            Debug.LogError($"❌ Failed to launch Flask: {ex.Message}");
+        }
+    }
+
+    void OnApplicationQuit()
+    {
+        if (flaskProcess != null && !flaskProcess.HasExited)
+        {
+            flaskProcess.Kill();
+            flaskProcess.Dispose();
+            Debug.Log("🛑 Flask server stopped.");
+        }
+    }
+
+    // ========== API REQUESTS ==========
 
     public void AskLLMWithText(string prompt, Action<string, string, string, string> response)
     {
@@ -59,10 +128,9 @@ public class LLMManager : MonoBehaviour
         request.downloadHandler = new DownloadHandlerBuffer();
         request.SetRequestHeader("Content-Type", "audio/wav");
 
-        Debug.Log("sent wav audio data to " + apiUrl + "/audio");
+        Debug.Log("🎙️ Sent wav audio data to " + apiUrl + "/audio");
         StartCoroutine(SendRequest(request, response));
     }
-
 
     private IEnumerator SendRequest(UnityWebRequest request, Action<string, string, string, string> response)
     {
@@ -80,7 +148,6 @@ public class LLMManager : MonoBehaviour
         {
             Debug.Log($"✅ Raw JSON: {result}");
 
-            // Deserialize and extract "response" field
             ResponseData parsed = JsonUtility.FromJson<ResponseData>(result);
             if (parsed != null && !string.IsNullOrEmpty(parsed.response))
             {
@@ -93,7 +160,4 @@ public class LLMManager : MonoBehaviour
             }
         }
     }
-
-
-
 }

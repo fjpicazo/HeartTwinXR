@@ -1961,6 +1961,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   apiUrl: http://localhost:5000
+  pythonExeEditor: C:\Users\YourName\AppData\Local\Programs\Python\Python311\python.exe
+  flaskAppPathEditor: D:\My Stuff\Coding\Senior-Design-Project\backend\heartBuddyFlaskAPI
+  pythonExeBuild: python
+  flaskAppPathBuild: flask_app.py
 --- !u!1 &652245550
 GameObject:
   m_ObjectHideFlags: 0
