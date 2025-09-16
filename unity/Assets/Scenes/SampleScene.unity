@@ -1961,9 +1961,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   apiUrl: http://localhost:5000
-  pythonExeEditor: C:\Users\YourName\AppData\Local\Programs\Python\Python311\python.exe
+  geminiApiKey: AIzaSyCR1poNLmLzVDhEvcaCrXV_Kl6VitSKV-8
+  pythonExeEditor: D:\My Stuff\Coding\Senior-Design-Project\backend\heartBuddyFlaskAPI\dist\HeartBuddyAPI.exe
   flaskAppPathEditor: D:\My Stuff\Coding\Senior-Design-Project\backend\heartBuddyFlaskAPI
-  flaskExeBuild: D:\My Stuff\Coding\Senior-Design-Project\backend\heartBuddyFlaskAPI.exe
+  flaskExeBuild: D:\My Stuff\Coding\Senior-Design-Project\backend\heartBuddyFlaskAPI\dist\HeartBuddyAPI.exe
 --- !u!1 &652245550
 GameObject:
   m_ObjectHideFlags: 0
@@ -3527,6 +3528,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1245889836}
     m_Modifications:
+    - target: {fileID: 1127520956356330, guid: 440d9e69d5aceca4a89f47c4f96043ac, type: 3}
+      propertyPath: m_Layer
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 1424795535123570, guid: 440d9e69d5aceca4a89f47c4f96043ac, type: 3}
+      propertyPath: m_Layer
+      value: 3
+      objectReference: {fileID: 0}
     - target: {fileID: 1483589396111206, guid: 440d9e69d5aceca4a89f47c4f96043ac, type: 3}
       propertyPath: m_Name
       value: main room
@@ -3534,6 +3543,14 @@ PrefabInstance:
     - target: {fileID: 1754349366114048, guid: 440d9e69d5aceca4a89f47c4f96043ac, type: 3}
       propertyPath: m_Name
       value: Plane (4)
+      objectReference: {fileID: 0}
+    - target: {fileID: 1754349366114048, guid: 440d9e69d5aceca4a89f47c4f96043ac, type: 3}
+      propertyPath: m_Layer
+      value: 3
+      objectReference: {fileID: 0}
+    - target: {fileID: 1788919725605994, guid: 440d9e69d5aceca4a89f47c4f96043ac, type: 3}
+      propertyPath: m_Layer
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 4297161465912944, guid: 440d9e69d5aceca4a89f47c4f96043ac, type: 3}
       propertyPath: m_RootOrder
@@ -6404,6 +6421,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Ground
       objectReference: {fileID: 0}
+    - target: {fileID: 1291276474444728, guid: 2619ececdb14aea42a9a5ea90854b3d3, type: 3}
+      propertyPath: m_Layer
+      value: 3
+      objectReference: {fileID: 0}
     - target: {fileID: 4492627712720894, guid: 2619ececdb14aea42a9a5ea90854b3d3, type: 3}
       propertyPath: m_LocalScale.x
       value: 2
@@ -6655,7 +6676,7 @@ GameObject:
   - component: {fileID: 1823751207}
   - component: {fileID: 1823751206}
   - component: {fileID: 1823751205}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: Roof
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -6834,7 +6855,8 @@ MonoBehaviour:
   grabAction: {fileID: 6750405883905286019, guid: e9ffea645a147c0489e6480b1e18536c, type: 3}
   grabRange: 100
   holdDistance: 2
-  smoothTime: 0.05
+  followSpeed: 20
+  enableLogs: 1
 --- !u!1 &1877606526
 GameObject:
   m_ObjectHideFlags: 0

@@ -3,7 +3,11 @@ using UnityEngine.Networking;
 using System;
 using System.Collections;
 using System.Diagnostics;
+
+using System.Linq;
 using Debug = UnityEngine.Debug;
+
+
 
 public class LLMManager : MonoBehaviour
 {
@@ -11,6 +15,8 @@ public class LLMManager : MonoBehaviour
 
     [Header("API Settings")]
     [SerializeField] private string apiUrl = "http://localhost:5000";
+    [Tooltip("Your Gemini API key. Assign in Inspector or via environment variable.")]
+    [SerializeField] private string geminiApiKey = "";
 
     [Header("Flask Editor Mode Settings")]
     public string pythonExeEditor = @"C:\Users\YourName\AppData\Local\Programs\Python\Python311\python.exe";
@@ -26,6 +32,7 @@ public class LLMManager : MonoBehaviour
     private class PromptData
     {
         public string prompt;
+        public string apiKey; // 🔑 Gemini key
     }
 
     [Serializable]
@@ -55,16 +62,16 @@ public class LLMManager : MonoBehaviour
         LaunchFlask();
     }
 
+    // ===================== Flask Launch =====================
     private void LaunchFlask()
     {
 #if UNITY_EDITOR
-        // First try EXE
+        // Try EXE first
         if (!string.IsNullOrEmpty(flaskExeBuild))
         {
             if (TryLaunchExe(flaskExeBuild))
-                return; // success
+                return;
         }
-
         // Fallback to Python
         TryLaunchPython(pythonExeEditor, flaskAppPathEditor);
 #else
@@ -80,6 +87,28 @@ public class LLMManager : MonoBehaviour
     {
         try
         {
+            if (string.IsNullOrEmpty(exePath))
+            {
+                Debug.LogWarning("⚠️ Flask EXE path not set!");
+                return false;
+            }
+
+            string exeName = System.IO.Path.GetFileNameWithoutExtension(exePath);
+
+            // Kill any existing Flask EXE processes safely
+            foreach (var proc in Process.GetProcessesByName(exeName))
+            {
+                try
+                {
+                    Debug.Log($"🛑 Killing existing Flask process: {proc.Id}");
+                    proc.Kill(); // just kill, don’t wait
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning($"⚠️ Could not kill process {proc.Id}: {e.Message}");
+                }
+            }
+
             ProcessStartInfo startInfo = new ProcessStartInfo
             {
                 FileName = exePath,
@@ -90,10 +119,28 @@ public class LLMManager : MonoBehaviour
             };
 
             flaskProcess = new Process { StartInfo = startInfo };
-            flaskProcess.Start();
 
-            Debug.Log($"🚀 Flask EXE launched: {exePath}");
-            return true;
+            flaskProcess.OutputDataReceived += (sender, e) =>
+            {
+                if (!string.IsNullOrEmpty(e.Data))
+                    Debug.Log($"[Flask STDOUT] {e.Data}");
+            };
+
+            flaskProcess.ErrorDataReceived += (sender, e) =>
+            {
+                if (!string.IsNullOrEmpty(e.Data))
+                    Debug.LogError($"[Flask STDERR] {e.Data}");
+            };
+
+            bool started = flaskProcess.Start();
+            if (started)
+            {
+                flaskProcess.BeginOutputReadLine();
+                flaskProcess.BeginErrorReadLine();
+                Debug.Log($"🚀 Flask EXE launched successfully: {exePath}");
+            }
+
+            return started;
         }
         catch (Exception ex)
         {
@@ -106,10 +153,18 @@ public class LLMManager : MonoBehaviour
     {
         try
         {
+            if (string.IsNullOrEmpty(pythonExe) || string.IsNullOrEmpty(scriptPath))
+            {
+                Debug.LogWarning("⚠️ Python EXE path or script path is not set!");
+                return;
+            }
+
+            Debug.Log($"📂 Attempting to launch Flask via Python: {pythonExe} {scriptPath}");
+
             ProcessStartInfo startInfo = new ProcessStartInfo
             {
                 FileName = pythonExe,
-                Arguments = scriptPath,
+                Arguments = $"\"{scriptPath}\"",
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
@@ -117,7 +172,22 @@ public class LLMManager : MonoBehaviour
             };
 
             flaskProcess = new Process { StartInfo = startInfo };
+
+            flaskProcess.OutputDataReceived += (sender, e) =>
+            {
+                if (!string.IsNullOrEmpty(e.Data))
+                    Debug.Log($"[Flask STDOUT] {e.Data}");
+            };
+
+            flaskProcess.ErrorDataReceived += (sender, e) =>
+            {
+                if (!string.IsNullOrEmpty(e.Data))
+                    Debug.LogError($"[Flask STDERR] {e.Data}");
+            };
+
             flaskProcess.Start();
+            flaskProcess.BeginOutputReadLine();
+            flaskProcess.BeginErrorReadLine();
 
             Debug.Log($"🚀 Flask Python server launched: {pythonExe} {scriptPath}");
         }
@@ -127,21 +197,48 @@ public class LLMManager : MonoBehaviour
         }
     }
 
+    // ===================== Cleanup =====================
     void OnApplicationQuit()
     {
-        if (flaskProcess != null && !flaskProcess.HasExited)
+        CleanupFlaskProcess();
+    }
+
+    private void CleanupFlaskProcess()
+    {
+        if (flaskProcess != null)
         {
-            flaskProcess.Kill();
-            flaskProcess.Dispose();
+            try
+            {
+                if (!flaskProcess.HasExited)
+                {
+                    Debug.Log("🛑 Killing Flask process...");
+                    try { flaskProcess.Kill(); } catch (Exception e)
+                    {
+                        Debug.LogWarning("⚠️ Could not kill Flask process: " + e.Message);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("⚠️ Error checking Flask process state: " + ex.Message);
+            }
+            finally
+            {
+                try { flaskProcess.Dispose(); } catch { }
+                flaskProcess = null;
+            }
+
             Debug.Log("🛑 Flask server stopped.");
         }
     }
 
-    // ========== API REQUESTS ==========
-
+    // ===================== API Requests =====================
     public void AskLLMWithText(string prompt, Action<string, string, string, string> response)
     {
-        string jsonPrompt = JsonUtility.ToJson(new PromptData { prompt = prompt });
+        if (string.IsNullOrEmpty(geminiApiKey))
+            Debug.LogWarning("⚠️ Gemini API key not set! Set it in the Inspector.");
+
+        string jsonPrompt = JsonUtility.ToJson(new PromptData { prompt = prompt, apiKey = geminiApiKey });
         UnityWebRequest request = new UnityWebRequest(apiUrl + "/ask", "POST");
         byte[] bodyRaw = System.Text.Encoding.UTF8.GetBytes(jsonPrompt);
         request.uploadHandler = new UploadHandlerRaw(bodyRaw);
@@ -159,6 +256,7 @@ public class LLMManager : MonoBehaviour
             response?.Invoke(null, "Error: No audio data", null, null);
             return;
         }
+
         UnityWebRequest request = new UnityWebRequest(apiUrl + "/audio", "POST");
         request.uploadHandler = new UploadHandlerRaw(audioData);
         request.downloadHandler = new DownloadHandlerBuffer();
@@ -183,7 +281,6 @@ public class LLMManager : MonoBehaviour
         else
         {
             Debug.Log($"✅ Raw JSON: {result}");
-
             ResponseData parsed = JsonUtility.FromJson<ResponseData>(result);
             if (parsed != null && !string.IsNullOrEmpty(parsed.response))
             {
