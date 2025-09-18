@@ -51,6 +51,12 @@ public class LLMBoardUI : MonoBehaviour
             answerText.text = answer;
         }
         // Set up follow-up buttons if follow-up questions are provided
+        SetFollowUpQuestions(followUp1, followUp2);
+    }
+
+    public void SetFollowUpQuestions(string followUp1, string followUp2)
+    {
+        // Set up follow-up buttons if follow-up questions are provided
         if (!string.IsNullOrEmpty(followUp1))
         {
             followUpButtons[0].interactable = true;
@@ -65,11 +71,7 @@ public class LLMBoardUI : MonoBehaviour
             followUpButtons[1].onClick.RemoveAllListeners();
             followUpButtons[1].onClick.AddListener(() => SetContent(followUp2));
         }
-
-
-
-
-    }
+    } 
 
     public void StartVoiceInput()
     {

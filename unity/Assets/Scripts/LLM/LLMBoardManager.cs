@@ -9,11 +9,18 @@ public class LLMBoardManager : MonoBehaviour
     public GameObject currentBoard; // Assign your LLM board
     public GameObject currentBoardRoot; //  Assign your LLM grab part
     public float distanceFromCamera = 2.0f;
+    public string defaultQuestion1 = "What is the use of this program?";
+    public string defaultQuestion2 = "What is a congenital heart defect?";
 
     void Awake()
     {
         if (Instance == null) Instance = this;
         else Destroy(gameObject);
+    }
+
+    void Start()
+    {
+        currentBoard.GetComponent<LLMBoardUI>().SetFollowUpQuestions(defaultQuestion1, defaultQuestion2);
     }
 
     public void ShowBoard(string question)
