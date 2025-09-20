@@ -1,39 +1,77 @@
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 
-[RequireComponent(typeof(UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable))]
-public class MaintainGrabOffset : MonoBehaviour
+/// <summary>
+/// Simple XRGrabInteractable that preserves the grab offset
+/// and aligns the attachTransform to the object's collider.
+/// Works for normal, pre-existing meshes.
+/// </summary>
+[RequireComponent(typeof(Collider))]
+public class MaintainGrabOffset : UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable
 {
-    private UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable grabInteractable;
-    private Transform attachTransform;
+    private Vector3 originalAttachLocalPos;
+    private Quaternion originalAttachLocalRot;
 
-    void Awake()
+    protected override void Awake()
     {
-        grabInteractable = GetComponent<UnityEngine.XR.Interaction.Toolkit.Interactables.XRGrabInteractable>();
+        base.Awake();
 
-        if (!grabInteractable.attachTransform)
+        // Ensure attachTransform exists
+        if (!attachTransform)
         {
             GameObject attachPoint = new GameObject("Attach Point");
             attachPoint.transform.SetParent(transform, false);
-            grabInteractable.attachTransform = attachPoint.transform;
+            attachTransform = attachPoint.transform;
         }
 
-        attachTransform = grabInteractable.attachTransform;
-        grabInteractable.selectEntered.AddListener(OnGrab);
+        // Set attachTransform to the center of the collider
+        RecomputeAttachFromCollider();
     }
 
-    void OnDestroy()
+    /// <summary>
+    /// Align attachTransform to the bounds center of the first child collider.
+    /// Use this if the collider changes (e.g., after replacement).
+    /// </summary>
+    public void RecomputeAttachFromCollider()
     {
-        grabInteractable.selectEntered.RemoveListener(OnGrab);
+        Collider col = GetComponentInChildren<Collider>();
+        if (col == null)
+        {
+            Debug.LogWarning($"{name}: No collider found for attach computation!");
+            return;
+        }
+
+        Vector3 localCenter = transform.InverseTransformPoint(col.bounds.center);
+        attachTransform.localPosition = localCenter;
+        attachTransform.localRotation = Quaternion.identity;
+
+        originalAttachLocalPos = attachTransform.localPosition;
+        originalAttachLocalRot = attachTransform.localRotation;
+
+        Debug.Log($"{name}: Attach point aligned to collider center {localCenter}");
     }
 
-    private void OnGrab(SelectEnterEventArgs args)
+    protected override void OnSelectEntering(SelectEnterEventArgs args)
     {
-        // Use the pose of the interactor's attach transform
-        Transform interactorAttach = args.interactorObject.GetAttachTransform(grabInteractable);
+        Transform interactorAttach = args.interactorObject.GetAttachTransform(this);
 
-        // Match the attach point to where the controller touched the object
-        attachTransform.position = interactorAttach.position;
-        attachTransform.rotation = interactorAttach.rotation;
+        // Convert interactor attach pose to local space
+        Vector3 localPos = transform.InverseTransformPoint(interactorAttach.position);
+        Quaternion localRot = Quaternion.Inverse(transform.rotation) * interactorAttach.rotation;
+
+        attachTransform.SetParent(transform, false);
+        attachTransform.localPosition = localPos;
+        attachTransform.localRotation = localRot;
+
+        base.OnSelectEntering(args);
+    }
+
+    protected override void OnSelectExited(SelectExitEventArgs args)
+    {
+        base.OnSelectExited(args);
+
+        // Restore baseline for next grab
+        attachTransform.localPosition = originalAttachLocalPos;
+        attachTransform.localRotation = originalAttachLocalRot;
     }
 }
