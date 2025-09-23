@@ -25,10 +25,23 @@ public class SlicerManager : MonoBehaviour
     public float markerSize = 0.05f;   
     public Color markerColor = Color.red;
 
+    [Header("History Manager")]
+    public SlicerHistory slicerHistory;  // drag your SlicerHistory GameObject in the inspector
+
     private GameObject markerInstance;
     private Vector3? firstClickPos = null;
     private GameObject firstClickedObject = null;
-    
+
+    private class slicedObjectInfo
+    {
+        public GameObject originalObject;
+        public GameObject upperHull;
+        public GameObject lowerHull;
+    }
+
+
+
+
 
     void OnEnable()
     {
@@ -157,6 +170,9 @@ public class SlicerManager : MonoBehaviour
         GameObject top = hull.CreateUpperHull(mfObj, crossSectionMaterial);
         GameObject bottom = hull.CreateLowerHull(mfObj, crossSectionMaterial);
 
+        GameObject wrappedTop = null;
+        GameObject wrappedBottom = null;
+
         if (top != null)
         {
             CopyTransform(mf.transform, top.transform);
@@ -164,7 +180,7 @@ public class SlicerManager : MonoBehaviour
 
             RemoveCaps(top); // removes slice cap
 
-            GameObject wrappedTop = WrapWithCT(top);
+            wrappedTop = WrapWithCT(top);
             StartCoroutine(AssignConvexColliderSafely(wrappedTop, 0.001f));
         }
 
@@ -175,11 +191,11 @@ public class SlicerManager : MonoBehaviour
 
             RemoveCaps(bottom); // removes slice cap
 
-            GameObject wrappedBottom = WrapWithCT(bottom);
+            wrappedBottom = WrapWithCT(bottom);
             StartCoroutine(AssignConvexColliderSafely(wrappedBottom, 0.001f));
         }
-
-        Destroy(target);
+        slicerHistory.AddRecord(target, wrappedTop, wrappedBottom);
+        target.SetActive(false);
     }
 
 
