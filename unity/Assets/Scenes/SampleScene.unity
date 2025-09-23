@@ -4685,6 +4685,8 @@ MonoBehaviour:
   currentBoard: {fileID: 1632149906}
   currentBoardRoot: {fileID: 800803990}
   distanceFromCamera: 2
+  defaultQuestion1: What is the use of this program?
+  defaultQuestion2: What is a congenital heart defect?
 --- !u!1 &1153710359
 GameObject:
   m_ObjectHideFlags: 0
@@ -5606,7 +5608,7 @@ GameObject:
   - component: {fileID: 1368894934}
   - component: {fileID: 1368894933}
   - component: {fileID: 1368894932}
-  m_Layer: 0
+  m_Layer: 3
   m_Name: Plane
   m_TagString: Untagged
   m_Icon: {fileID: 0}
