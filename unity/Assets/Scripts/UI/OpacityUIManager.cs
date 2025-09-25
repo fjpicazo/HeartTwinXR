@@ -30,9 +30,6 @@ public class OpacityUIManager : MonoBehaviour
 
         Transform subMenu = row.transform.Find("SubMenu");
 
-        // Save mapping of parent -> slider
-        objectToSlider[child] = slider;
-
         Transform thisChild = child;
         Renderer thisRend = rend;
         Slider thisSlider = slider;
@@ -83,38 +80,47 @@ public class OpacityUIManager : MonoBehaviour
 
     public void CreateSubRow(Transform subChild, Transform subMenu)
     {
-        bool wasEmpty = subMenu.childCount == 0; // check if this is the first child
+        if (subMenu == null || subChild == null)
+            return;
 
+        bool wasEmpty = subMenu.childCount == 0;
+
+        // Instantiate the subrow under the submenu
         GameObject subRow = Instantiate(subRowPrefab, subMenu);
         subRow.name = subChild.name;
 
-        TextMeshProUGUI label = subRow.transform.Find("Label").GetComponent<TextMeshProUGUI>();
-        label.text = subChild.name;
+        // Set label
+        TextMeshProUGUI label = subRow.transform.Find("Label")?.GetComponent<TextMeshProUGUI>();
+        if (label != null)
+            label.text = subChild.name;
 
-        Slider slider = subRow.transform.Find("OpacitySlider").GetComponent<Slider>();
+        // Get slider
+        Slider slider = subRow.transform.Find("OpacitySlider")?.GetComponent<Slider>();
+        if (slider == null)
+            return;
+
+        // Get renderer of subChild
         Renderer rend = subChild.GetComponentInChildren<Renderer>();
 
         // Save mapping
         objectToSlider[subChild] = slider;
 
-        // === SLIDER HANDLER (SUB-LEVEL) ===
+        // Add slider handler
         slider.onValueChanged.AddListener(opacity =>
         {
             ApplyOpacity(subChild, rend, opacity);
         });
 
-        // If this is the first subrow, enable the OpenSubMenuButton
+        // Enable OpenSubMenuButton if this is the first subrow
         if (wasEmpty)
         {
             Transform mainControls = subMenu.parent.Find("MainControls");
-            if (mainControls != null)
-            {
-                Button openButton = mainControls.Find("OpenSubMenuButton")?.GetComponent<Button>();
-                if (openButton != null)
-                    openButton.gameObject.SetActive(true);
-            }
+            Button openButton = mainControls?.Find("OpenSubMenuButton")?.GetComponent<Button>();
+            if (openButton != null)
+                openButton.gameObject.SetActive(true);
         }
     }
+
 
 
     // Applies opacity to a renderer
