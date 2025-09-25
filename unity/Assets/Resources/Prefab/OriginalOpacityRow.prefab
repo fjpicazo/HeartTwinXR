@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 1133733110888719819}
   - component: {fileID: 780216476263691414}
   - component: {fileID: 743791546664838724}
+  - component: {fileID: 3474062582057786036}
   m_Layer: 5
   m_Name: OpenSubMenuButton
   m_TagString: Untagged
@@ -121,19 +122,7 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 1133733110888719819}
   m_OnClick:
     m_PersistentCalls:
-      m_Calls:
-      - m_Target: {fileID: 2779604840742527048}
-        m_TargetAssemblyTypeName: UnityEngine.GameObject, UnityEngine
-        m_MethodName: SetActive
-        m_Mode: 6
-        m_Arguments:
-          m_ObjectArgument: {fileID: 0}
-          m_ObjectArgumentAssemblyTypeName: UnityEngine.Object, UnityEngine
-          m_IntArgument: 0
-          m_FloatArgument: 0
-          m_StringArgument: 
-          m_BoolArgument: 1
-        m_CallState: 2
+      m_Calls: []
 --- !u!114 &743791546664838724
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -154,6 +143,19 @@ MonoBehaviour:
   m_FlexibleWidth: 0.011
   m_FlexibleHeight: 1
   m_LayoutPriority: 1
+--- !u!114 &3474062582057786036
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1251656268110896544}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7f73e44f8fc054b1aa0da11d13a02cf1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  subMenu: {fileID: 2779604840742527048}
 --- !u!1 &1780418127444928862
 GameObject:
   m_ObjectHideFlags: 0
