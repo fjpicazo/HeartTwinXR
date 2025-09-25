@@ -28,7 +28,7 @@ public class OpacityUIManager : MonoBehaviour
         Renderer rend = child.GetComponentInChildren<Renderer>();
         Button button = row.transform.Find("MainControls/IsolateButton").GetComponent<Button>();
 
-        Transform subMenu = row.transform.Find("SubMenuPanel/Content");
+        Transform subMenu = row.transform.Find("SubMenu");
 
         // Save mapping of parent -> slider
         objectToSlider[child] = slider;

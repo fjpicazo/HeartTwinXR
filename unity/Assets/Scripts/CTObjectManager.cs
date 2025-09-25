@@ -57,22 +57,33 @@ public class CTObjectManager : MonoBehaviour
 
     private GameObject SpawnCTObjectInternal(string name, Mesh mesh, GameObject parent, Material mat, bool isChild)
     {
-        GameObject obj = Instantiate(ctObjectBasePrefab, parent.transform);
+        if (parent == null) parent = ctRootParent;
+
+        // Instantiate under ctRootParent (scene hierarchy stays clean)
+        GameObject obj = Instantiate(
+            ctObjectBasePrefab,
+            parent.transform.position,
+            parent.transform.rotation,
+            ctRootParent.transform
+        );
         obj.name = name;
 
-        obj.transform.localPosition = Vector3.zero;
-        obj.transform.localRotation = Quaternion.identity;
-        obj.transform.localScale = Vector3.one;
+        // Apply scale relative to parent
+        obj.transform.localScale = parent.transform.localScale;
 
+        // Apply mesh + material
         ApplyMeshAndMaterial(obj, mesh, mat);
 
+        // Register in UI
         if (isChild)
-            RegisterCTObjectChild(obj, parent);
+            RegisterCTObjectChild(obj, parent); // parent relationship only for UI
         else
             RegisterCTObject(obj);
 
         return obj;
     }
+
+
 
 
     /// <summary>
@@ -114,17 +125,27 @@ public class CTObjectManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Adds MeshFilter + MeshRenderer to a CT object if missing, then assigns mesh + material.
+    /// Adds MeshFilter + MeshRenderer to a child under CT components, then assigns mesh + material.
     /// Falls back to defaultMaterial if no material given.
     /// </summary>
     private void ApplyMeshAndMaterial(GameObject obj, Mesh mesh, Material mat)
     {
-        MeshFilter mf = obj.GetComponent<MeshFilter>();
-        if (mf == null) mf = obj.AddComponent<MeshFilter>();
+        // Look for or create "RenderChild"
+        Transform renderChild = obj.transform.Find("RenderChild");
+        if (renderChild == null)
+        {
+            GameObject child = new GameObject("RenderChild");
+            child.transform.SetParent(obj.transform, false);
+            renderChild = child.transform;
+        }
+
+        // Add MeshFilter + MeshRenderer on the RenderChild
+        MeshFilter mf = renderChild.GetComponent<MeshFilter>();
+        if (mf == null) mf = renderChild.gameObject.AddComponent<MeshFilter>();
         mf.sharedMesh = mesh;
 
-        MeshRenderer mr = obj.GetComponent<MeshRenderer>();
-        if (mr == null) mr = obj.AddComponent<MeshRenderer>();
+        MeshRenderer mr = renderChild.GetComponent<MeshRenderer>();
+        if (mr == null) mr = renderChild.gameObject.AddComponent<MeshRenderer>();
 
         // Use passed material or fallback
         if (mat != null)
@@ -134,6 +155,7 @@ public class CTObjectManager : MonoBehaviour
         else
             Debug.LogWarning($"CTObjectManager: No material provided and no defaultMaterial assigned for {obj.name}");
     }
+
 
     public void HideCTObject(GameObject obj)
     {

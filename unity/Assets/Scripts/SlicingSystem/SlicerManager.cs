@@ -27,10 +27,14 @@ public class SlicerManager : MonoBehaviour
 
     [Header("History Manager")]
     public SlicerHistory slicerHistory;  // drag your SlicerHistory GameObject in the inspector
+    
+    [Header("Object Manager")]
+    public CTObjectManager ctObjectManager;
 
     private GameObject markerInstance;
     private Vector3? firstClickPos = null;
     private GameObject firstClickedObject = null;
+
 
     private class slicedObjectInfo
     {
@@ -180,7 +184,7 @@ public class SlicerManager : MonoBehaviour
 
             RemoveCaps(top); // removes slice cap
 
-            wrappedTop = WrapWithCT(top);
+            wrappedTop = ctObjectManager.SpawnCTObjectChild(top.name, top.GetComponentInChildren<MeshFilter>().sharedMesh, target, top.GetComponentInChildren<Renderer>()?.sharedMaterial);
             StartCoroutine(AssignConvexColliderSafely(wrappedTop, 0.001f));
         }
 
@@ -191,37 +195,11 @@ public class SlicerManager : MonoBehaviour
 
             RemoveCaps(bottom); // removes slice cap
 
-            wrappedBottom = WrapWithCT(bottom);
+            wrappedBottom = ctObjectManager.SpawnCTObjectChild(bottom.name, bottom.GetComponentInChildren<MeshFilter>().sharedMesh, target, bottom.GetComponentInChildren<Renderer>()?.sharedMaterial);
             StartCoroutine(AssignConvexColliderSafely(wrappedBottom, 0.001f));
         }
         slicerHistory.AddRecord(target, wrappedTop, wrappedBottom);
         target.SetActive(false);
-    }
-
-
-    GameObject WrapWithCT(GameObject piece)
-    {
-        if (piece == null || CTComponentsPrefab == null) return null;
-
-        GameObject wrapper = Instantiate(
-            CTComponentsPrefab,
-            piece.transform.position,
-            piece.transform.rotation,
-            ParentObject.transform
-        );
-
-        wrapper.transform.localScale = Vector3.one;
-        wrapper.name = piece.name;
-        wrapper.tag = "Sliceable";
-
-        piece.transform.SetParent(wrapper.transform, true);
-
-        Rigidbody rb = wrapper.GetComponent<Rigidbody>();
-        if (rb == null)
-            rb = wrapper.AddComponent<Rigidbody>();
-        rb.mass = 1f;
-
-        return wrapper;
     }
 
     void CopyTransform(Transform source, Transform target)
