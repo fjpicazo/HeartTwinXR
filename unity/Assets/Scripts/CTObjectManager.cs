@@ -201,7 +201,7 @@ public class CTObjectManager : MonoBehaviour
         holder.uiSubMenu = parentHolder.uiSubMenu;
 
         // Add a subrow in that submenu
-        opacityUIManager.CreateSubRow(obj.transform, holder.uiSubMenu);
+        opacityUIManager.CreateSubRow(obj.transform, holder.uiSubMenu.transform);
         
     }
     

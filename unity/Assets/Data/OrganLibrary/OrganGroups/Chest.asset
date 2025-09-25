@@ -17,4 +17,3 @@ MonoBehaviour:
   description: This is the model of a few organs in the chest
   parts:
   - {fileID: 11400000, guid: 2ef04173492f3dc449129cb18ebad597, type: 2}
-  - {fileID: 11400000, guid: 4c9853a83a7bf2c429e63430eb4d7bdb, type: 2}

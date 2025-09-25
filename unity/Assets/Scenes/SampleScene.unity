@@ -1709,6 +1709,7 @@ MonoBehaviour:
   markerSize: 0.05
   markerColor: {r: 0, g: 0, b: 0, a: 1}
   slicerHistory: {fileID: 1662209060}
+  ctObjectManager: {fileID: 1567199476}
 --- !u!1 &465565008
 GameObject:
   m_ObjectHideFlags: 0
@@ -2197,8 +2198,7 @@ MonoBehaviour:
   organLibrary: {fileID: 11400000, guid: 08ce88afe70f72645bd9e3924224f3de, type: 2}
   organButtonPrefab: {fileID: 1040417755150130099, guid: a155629c48bc4d040b7ae66eba94c2a0, type: 3}
   buttonContainer: {fileID: 955370212}
-  spawnParent: {fileID: 168047770}
-  spawnOffset: {x: 0, y: 0, z: 0}
+  objectManager: {fileID: 1567199476}
 --- !u!1 &585815569
 GameObject:
   m_ObjectHideFlags: 0
@@ -2619,20 +2619,21 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 2009104517}
-  - {fileID: 887961727}
   - {fileID: 748468309}
+  - {fileID: 887961727}
+  - {fileID: 550658154}
   - {fileID: 1224158948}
   - {fileID: 2020428715}
   - {fileID: 629692229}
   - {fileID: 1151430350}
-  - {fileID: 550658154}
   - {fileID: 884669531}
   - {fileID: 1136667638}
   - {fileID: 428761420}
   - {fileID: 1125676620}
-  - {fileID: 449321498}
   - {fileID: 1863590918}
+  - {fileID: 449321498}
   - {fileID: 1662209059}
+  - {fileID: 1567199475}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &736319569
@@ -6364,6 +6365,54 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1551941080}
   m_CullTransparentMesh: 1
+--- !u!1 &1567199474
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1567199475}
+  - component: {fileID: 1567199476}
+  m_Layer: 0
+  m_Name: CTObjectManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1567199475
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1567199474}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 727964029}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1567199476
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1567199474}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: baddc08ed204bad418b470c08eb3ebb1, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  ctObjectBasePrefab: {fileID: 3790931945934835245, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
+  opacityUIManager: {fileID: 887961726}
+  ctRootParent: {fileID: 925166087}
+  defaultMaterial: {fileID: 2100000, guid: f9249cae48fa4b44f9aff796c374e180, type: 2}
 --- !u!1001 &1632149904
 PrefabInstance:
   m_ObjectHideFlags: 0

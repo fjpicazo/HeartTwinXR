@@ -162,43 +162,64 @@ public class SlicerManager : MonoBehaviour
 
         GameObject mfObj = mf.gameObject;
 
+        // Convert plane to local space
         Vector3 localPoint = mfObj.transform.InverseTransformPoint(worldPoint);
         Vector3 localNormal = mfObj.transform.InverseTransformDirection(worldPlane.normal).normalized;
 
         EzySlice.Plane localPlane = new EzySlice.Plane();
         localPlane.Compute(localPoint, localNormal);
 
+        // Slice
         SlicedHull hull = mfObj.Slice(localPlane);
         if (hull == null) return;
-
-        GameObject top = hull.CreateUpperHull(mfObj, crossSectionMaterial);
-        GameObject bottom = hull.CreateLowerHull(mfObj, crossSectionMaterial);
 
         GameObject wrappedTop = null;
         GameObject wrappedBottom = null;
 
+        // --- Handle Top Hull ---
+        GameObject top = hull.CreateUpperHull(mfObj, crossSectionMaterial);
         if (top != null)
         {
             CopyTransform(mf.transform, top.transform);
             top.name = target.name + "_Top";
 
-            RemoveCaps(top); // removes slice cap
+            RemoveCaps(top);
 
-            wrappedTop = ctObjectManager.SpawnCTObjectChild(top.name, top.GetComponentInChildren<MeshFilter>().sharedMesh, target, top.GetComponentInChildren<Renderer>()?.sharedMaterial);
+            // Extract mesh/material before destroying the temporary hull
+            Mesh topMesh = top.GetComponentInChildren<MeshFilter>().sharedMesh;
+            Material topMat = top.GetComponentInChildren<Renderer>()?.sharedMaterial;
+
+            Destroy(top); // remove temporary EzySlice hull
+
+            // Spawn using CTObjectManager
+            wrappedTop = ctObjectManager.SpawnCTObjectChild(top.name, topMesh, target, topMat);
+
             StartCoroutine(AssignConvexColliderSafely(wrappedTop, 0.001f));
         }
 
+        // --- Handle Bottom Hull ---
+        GameObject bottom = hull.CreateLowerHull(mfObj, crossSectionMaterial);
         if (bottom != null)
         {
             CopyTransform(mf.transform, bottom.transform);
             bottom.name = target.name + "_Bottom";
 
-            RemoveCaps(bottom); // removes slice cap
+            RemoveCaps(bottom);
 
-            wrappedBottom = ctObjectManager.SpawnCTObjectChild(bottom.name, bottom.GetComponentInChildren<MeshFilter>().sharedMesh, target, bottom.GetComponentInChildren<Renderer>()?.sharedMaterial);
+            Mesh bottomMesh = bottom.GetComponentInChildren<MeshFilter>().sharedMesh;
+            Material bottomMat = bottom.GetComponentInChildren<Renderer>()?.sharedMaterial;
+
+            Destroy(bottom); // remove temporary EzySlice hull
+
+            wrappedBottom = ctObjectManager.SpawnCTObjectChild(bottom.name, bottomMesh, target, bottomMat);
+
             StartCoroutine(AssignConvexColliderSafely(wrappedBottom, 0.001f));
         }
+
+        // Add record to slicer history
         slicerHistory.AddRecord(target, wrappedTop, wrappedBottom);
+
+        // Hide original object
         target.SetActive(false);
     }
 
