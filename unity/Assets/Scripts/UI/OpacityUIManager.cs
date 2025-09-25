@@ -12,21 +12,10 @@ public class OpacityUIManager : MonoBehaviour
     public Material opaqueMaterial;
     public Material transparentMaterial;
 
-     // Dictionary to map model objects -> their UI slider
-     private Dictionary<Transform, Slider> objectToSlider = new Dictionary<Transform, Slider>();
+    // Dictionary to map model objects -> their UI slider
+    private Dictionary<Transform, Slider> objectToSlider = new Dictionary<Transform, Slider>();
 
-
-    void Start()
-    {
-        // Loop through root children and create rows
-        foreach (Transform child in targetRootObject.transform)
-        {
-            CreateOriginalRow(child);
-        }
-    }
-
-
-    //Creates a new row in the UI for a top-level object.
+    // Creates a new row in the UI for a top-level object.
     public void CreateOriginalRow(Transform child)
     {
         GameObject row = Instantiate(originalRowPrefab, contentPanel);
@@ -39,6 +28,8 @@ public class OpacityUIManager : MonoBehaviour
         Renderer rend = child.GetComponentInChildren<Renderer>();
         Button button = row.transform.Find("MainControls/IsolateButton").GetComponent<Button>();
 
+        Transform subMenu = row.transform.Find("SubMenuPanel/Content");
+
         Transform thisChild = child;
         Renderer thisRend = rend;
         Slider thisSlider = slider;
@@ -46,26 +37,18 @@ public class OpacityUIManager : MonoBehaviour
         // Save mapping
         objectToSlider[thisChild] = thisSlider;
 
-        // === SLIDER HANDLER ===
+        // === SLIDER HANDLER (TOP-LEVEL) ===
         thisSlider.onValueChanged.AddListener(opacity =>
         {
-            if (thisRend != null)
+            ApplyOpacity(thisChild, thisRend, opacity);
+
+            // Cascade to children
+            foreach (Transform sub in thisChild)
             {
-                if (opacity < 1f && thisRend.sharedMaterial != transparentMaterial)
+                if (objectToSlider.TryGetValue(sub, out Slider subSlider))
                 {
-                    thisRend.sharedMaterial = new Material(transparentMaterial);
+                    subSlider.value = opacity; // triggers sub-slider handler
                 }
-                else if (opacity >= 1f && thisRend.sharedMaterial != opaqueMaterial)
-                {
-                    thisRend.sharedMaterial = new Material(opaqueMaterial);
-                }
-
-                Material mat = thisRend.material;
-                Color c = mat.color;
-                c.a = opacity;
-                mat.color = c;
-
-                thisChild.gameObject.SetActive(opacity > 0f);
             }
         });
 
@@ -81,19 +64,76 @@ public class OpacityUIManager : MonoBehaviour
                     else
                         otherSlider.value = 0f;
                 }
+
+                // Also set sub-rows to match isolate
+                foreach (Transform sub in newChild)
+                {
+                    if (objectToSlider.TryGetValue(sub, out Slider subSlider))
+                    {
+                        subSlider.value = (newChild == thisChild) ? 1f : 0f;
+                    }
+                }
             }
+        });
+
+        // === CREATE SUB-ROWS ===
+        foreach (Transform subChild in thisChild)
+        {
+            CreateSubRow(subChild, subMenu);
+        }
+    }
+
+    // Creates a new row in the UI for a sub-object.
+    private void CreateSubRow(Transform subChild, Transform subMenu)
+    {
+        GameObject subRow = Instantiate(subRowPrefab, subMenu);
+        subRow.name = subChild.name;
+
+        TextMeshProUGUI label = subRow.transform.Find("Label").GetComponent<TextMeshProUGUI>();
+        label.text = subChild.name;
+
+        Slider slider = subRow.transform.Find("OpacitySlider").GetComponent<Slider>();
+        Renderer rend = subChild.GetComponentInChildren<Renderer>();
+
+        // Save mapping
+        objectToSlider[subChild] = slider;
+
+        // === SLIDER HANDLER (SUB-LEVEL) ===
+        slider.onValueChanged.AddListener(opacity =>
+        {
+            ApplyOpacity(subChild, rend, opacity);
         });
     }
 
+    // Applies opacity to a renderer
+    private void ApplyOpacity(Transform obj, Renderer rend, float opacity)
+    {
+        if (rend != null)
+        {
+            if (opacity < 1f && rend.sharedMaterial != transparentMaterial)
+            {
+                rend.sharedMaterial = new Material(transparentMaterial);
+            }
+            else if (opacity >= 1f && rend.sharedMaterial != opaqueMaterial)
+            {
+                rend.sharedMaterial = new Material(opaqueMaterial);
+            }
 
-    //Resets all models to be fully opaque.
+            Material mat = rend.material;
+            Color c = mat.color;
+            c.a = opacity;
+            mat.color = c;
+
+            obj.gameObject.SetActive(opacity > 0f);
+        }
+    }
+
+    // Resets all models to be fully opaque.
     public void ResetAll()
     {
-        foreach (Transform child in contentPanel.transform)
+        foreach (var kvp in objectToSlider)
         {
-            Slider slider = child.Find("MainControls/OpacitySlider")?.GetComponent<Slider>();
-            if (slider != null)
-                slider.value = 1f;
+            kvp.Value.value = 1f;
         }
     }
 }

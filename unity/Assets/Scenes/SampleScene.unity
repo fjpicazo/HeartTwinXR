@@ -1708,7 +1708,7 @@ MonoBehaviour:
   markerPrefab: {fileID: 7050360692273019591, guid: b26c333ccd85d194793c284e34c40253, type: 3}
   markerSize: 0.05
   markerColor: {r: 0, g: 0, b: 0, a: 1}
-  slicerHistory: {fileID: 0}
+  slicerHistory: {fileID: 1662209060}
 --- !u!1 &465565008
 GameObject:
   m_ObjectHideFlags: 0
