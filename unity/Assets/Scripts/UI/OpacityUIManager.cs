@@ -2,6 +2,8 @@
 using UnityEngine.UI;
 using TMPro;
 using System.Collections.Generic;
+using UnityEditor.VersionControl;
+using System.Collections;
 
 public class OpacityUIManager : MonoBehaviour
 {
@@ -14,6 +16,8 @@ public class OpacityUIManager : MonoBehaviour
 
     // Dictionary to map model objects -> their UI slider
     private Dictionary<Transform, Slider> objectToSlider = new Dictionary<Transform, Slider>();
+    // Map model object -> its UI row GameObject
+    private Dictionary<Transform, GameObject> objectToSubRow = new Dictionary<Transform, GameObject>();
    
     // Creates a new row in the UI for a top-level object.
     public Transform CreateOriginalRow(Transform child)
@@ -77,6 +81,7 @@ public class OpacityUIManager : MonoBehaviour
         });
         return subMenu;
     }
+    
 
     public void CreateSubRow(Transform subChild, Transform subMenu)
     {
@@ -102,8 +107,9 @@ public class OpacityUIManager : MonoBehaviour
         // Get renderer of subChild
         Renderer rend = subChild.GetComponentInChildren<Renderer>();
 
-        // Save mapping
+        // Save mappings
         objectToSlider[subChild] = slider;
+        objectToSubRow[subChild] = subRow;
 
         // Add slider handler
         slider.onValueChanged.AddListener(opacity =>
@@ -121,6 +127,39 @@ public class OpacityUIManager : MonoBehaviour
         }
     }
 
+    public void DeleteSubRow(Transform subChild, Transform subMenu)
+    {
+        if (subChild == null || subMenu == null)
+            return;
+
+        // Destroy the UI row if it exists
+        if (objectToSubRow.TryGetValue(subChild, out GameObject row))
+        {
+            Destroy(row);
+            objectToSubRow.Remove(subChild);
+        }
+
+        // Clean up slider mapping
+        if (objectToSlider.ContainsKey(subChild))
+            objectToSlider.Remove(subChild);
+
+        // Check if submenu is now empty and disable it and the expand submenu button if so
+        StartCoroutine(CheckIfSubMenuEmptyNextFrame(subMenu));
+    }
+
+    private IEnumerator CheckIfSubMenuEmptyNextFrame(Transform subMenu)
+    {
+        yield return null; // wait one frame
+        if (subMenu.childCount == 0)
+        {
+            Transform mainControls = subMenu.parent.Find("MainControls");
+            Button openButton = mainControls?.Find("OpenSubMenuButton")?.GetComponent<Button>();
+            if (openButton != null)
+                openButton.gameObject.SetActive(false);
+
+            subMenu.gameObject.SetActive(false);
+        }
+    }
 
 
     // Applies opacity to a renderer

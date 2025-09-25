@@ -2,6 +2,7 @@ using UnityEngine;
 using System.Collections.Generic;
 public class SlicerHistory : MonoBehaviour
 {
+    public OpacityUIManager opacityUIManager; // Reference to the OpacityUIManager
     public int maxHistory = 5; // Maximum number of records to keep
     private LinkedList<SliceRecord> history = new LinkedList<SliceRecord>();
     
@@ -37,11 +38,14 @@ public class SlicerHistory : MonoBehaviour
         var lastRecord = history.Last.Value;
 
         // Destroy the sliced hulls
-        if (lastRecord.slicedObject1 != null)
+        if (lastRecord.slicedObject1 != null) { 
+            opacityUIManager.DeleteSubRow(lastRecord.slicedObject1.transform, lastRecord.slicedObject1.GetComponent<CTRowHolder>().uiSubMenu.transform);
             Destroy(lastRecord.slicedObject1);
-        if (lastRecord.slicedObject2 != null)
+        }
+        if (lastRecord.slicedObject2 != null) {
+            opacityUIManager.DeleteSubRow(lastRecord.slicedObject2.transform, lastRecord.slicedObject2.GetComponent<CTRowHolder>().uiSubMenu.transform);
             Destroy(lastRecord.slicedObject2);
-
+        }
         // Reactivate the original object
         if (lastRecord.originalObject != null)
             lastRecord.originalObject.SetActive(true);
