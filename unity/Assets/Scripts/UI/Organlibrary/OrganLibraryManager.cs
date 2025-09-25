@@ -12,9 +12,9 @@ public class OrganLibraryManager : MonoBehaviour
     public GameObject organButtonPrefab;      // prefab with Image + Text + Button
     public Transform buttonContainer;         // UI parent for buttons (e.g., VerticalLayoutGroup)
 
-    [Header("Spawning")]
-    public Transform spawnParent;             // where organ parts will be instantiated
-    public Vector3 spawnOffset = Vector3.zero;
+    [Header("Object Controller")]
+    public CTObjectManager objectManager;
+
 
     void Start()
     {
@@ -49,11 +49,8 @@ public class OrganLibraryManager : MonoBehaviour
         {
             if (part.organPartPrefab != null)
             {
-                GameObject instance = Instantiate(
-                    part.organPartPrefab,
-                    spawnParent.position + spawnOffset,
-                    Quaternion.identity,
-                    spawnParent
+                GameObject instance = objectManager.SpawnCTPrefab(
+                    part.organPartPrefab
                 );
 
                 instance.name = part.organPartName;

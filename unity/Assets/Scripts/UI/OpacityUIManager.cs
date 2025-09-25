@@ -14,9 +14,9 @@ public class OpacityUIManager : MonoBehaviour
 
     // Dictionary to map model objects -> their UI slider
     private Dictionary<Transform, Slider> objectToSlider = new Dictionary<Transform, Slider>();
-
+   
     // Creates a new row in the UI for a top-level object.
-    public void CreateOriginalRow(Transform child)
+    public Transform CreateOriginalRow(Transform child)
     {
         GameObject row = Instantiate(originalRowPrefab, contentPanel);
 
@@ -29,6 +29,9 @@ public class OpacityUIManager : MonoBehaviour
         Button button = row.transform.Find("MainControls/IsolateButton").GetComponent<Button>();
 
         Transform subMenu = row.transform.Find("SubMenuPanel/Content");
+
+        // Save mapping of parent -> slider
+        objectToSlider[child] = slider;
 
         Transform thisChild = child;
         Renderer thisRend = rend;
@@ -75,17 +78,13 @@ public class OpacityUIManager : MonoBehaviour
                 }
             }
         });
-
-        // === CREATE SUB-ROWS ===
-        foreach (Transform subChild in thisChild)
-        {
-            CreateSubRow(subChild, subMenu);
-        }
+        return subMenu;
     }
 
-    // Creates a new row in the UI for a sub-object.
-    private void CreateSubRow(Transform subChild, Transform subMenu)
+    public void CreateSubRow(Transform subChild, Transform subMenu)
     {
+        bool wasEmpty = subMenu.childCount == 0; // check if this is the first child
+
         GameObject subRow = Instantiate(subRowPrefab, subMenu);
         subRow.name = subChild.name;
 
@@ -103,7 +102,20 @@ public class OpacityUIManager : MonoBehaviour
         {
             ApplyOpacity(subChild, rend, opacity);
         });
+
+        // If this is the first subrow, enable the OpenSubMenuButton
+        if (wasEmpty)
+        {
+            Transform mainControls = subMenu.parent.Find("MainControls");
+            if (mainControls != null)
+            {
+                Button openButton = mainControls.Find("OpenSubMenuButton")?.GetComponent<Button>();
+                if (openButton != null)
+                    openButton.gameObject.SetActive(true);
+            }
+        }
     }
+
 
     // Applies opacity to a renderer
     private void ApplyOpacity(Transform obj, Renderer rend, float opacity)
