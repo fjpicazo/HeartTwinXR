@@ -9,3 +9,6 @@ venv/
 
 # Unity auto-generated
 *.csproj
+
+# Unity/IDE auto-generated project files
+unity/**/*.csproj
