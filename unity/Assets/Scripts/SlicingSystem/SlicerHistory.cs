@@ -54,7 +54,12 @@ public class SlicerHistory : MonoBehaviour
             var marker = lastRecord.originalObject.GetComponent<DisabledBySlice>();
             if (marker != null)
                 Destroy(marker); // Remove marker so opacity works again
-
+                
+            // Re-add subrow if it was a sub-object that was sliced (not original) as its subrow was deleted on slicing as we dont make subrows of subrows
+            if (lastRecord.originalObject.GetComponent<CTRowHolder>().isOriginalObject == false)
+            {
+                opacityUIManager.CreateSubRow(lastRecord.originalObject.transform, lastRecord.originalObject.GetComponent<CTRowHolder>().uiSubMenu.transform);
+            }
             lastRecord.originalObject.SetActive(true);
         }
 

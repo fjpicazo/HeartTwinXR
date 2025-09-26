@@ -6,12 +6,14 @@ using Debug = UnityEngine.Debug;
 using UnityMeshSimplifier;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Unity.Mathematics;
 public class SlicerManager : MonoBehaviour
 {
     [Header("Slicing Settings")]
     public GameObject CTComponentsPrefab;
     public GameObject ParentObject;
     public Material crossSectionMaterial;
+    
     
 
     [Header("Input Settings")]
@@ -28,8 +30,9 @@ public class SlicerManager : MonoBehaviour
     [Header("History Manager")]
     public SlicerHistory slicerHistory;  // drag your SlicerHistory GameObject in the inspector
     
-    [Header("Object Manager")]
+    [Header("Managers")]
     public CTObjectManager ctObjectManager;
+    public OpacityUIManager opacityUIManager;
 
     private GameObject markerInstance;
     private Vector3? firstClickPos = null;
@@ -218,6 +221,12 @@ public class SlicerManager : MonoBehaviour
 
         // Add record to slicer history
         slicerHistory.AddRecord(target, wrappedTop, wrappedBottom);
+
+        //delete subrow if not original object as we dont make subrows of subrows
+        if (target.GetComponent<CTRowHolder>().isOriginalObject == false)
+        {
+            opacityUIManager.DeleteSubRow(target.transform, target.GetComponent<CTRowHolder>().uiSubMenu.transform);
+        }
 
         // Hide original object
         target.SetActive(false);
