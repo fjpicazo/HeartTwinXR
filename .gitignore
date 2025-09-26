@@ -1,2 +1,14 @@
 .env
 venv/
+
+# macOS
+.DS_Store
+
+# macOS
+.DS_Store
+
+# Unity auto-generated
+*.csproj
+
+# Unity/IDE auto-generated project files
+unity/**/*.csproj
