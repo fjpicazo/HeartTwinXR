@@ -59,22 +59,28 @@ public class OpacityUIManager : MonoBehaviour
         // === ISOLATE BUTTON HANDLER ===
         button.onClick.AddListener(() =>
         {
-            foreach (Transform newChild in targetRootObject.transform)
+            // Loop through all top-level rows in the content panel
+            foreach (Transform row in contentPanel)
             {
-                if (objectToSlider.TryGetValue(newChild, out Slider otherSlider))
-                {
-                    if (newChild == thisChild)
-                        otherSlider.value = 1f;
-                    else
-                        otherSlider.value = 0f;
-                }
+                // Get the main slider of this row
+                Slider rowSlider = row.Find("MainControls/OpacitySlider")?.GetComponent<Slider>();
+                bool isTargetRow = (rowSlider == objectToSlider[thisChild]);
 
-                // Also set sub-rows to match isolate
-                foreach (Transform sub in newChild)
+                if (rowSlider != null)
+                    rowSlider.value = isTargetRow ? 1f : 0f;
+
+                // Loop through sub-rows if any
+                Transform subMenu = row.Find("SubMenu");
+                if (subMenu != null)
                 {
-                    if (objectToSlider.TryGetValue(sub, out Slider subSlider))
+                    foreach (Transform subRow in subMenu)
                     {
-                        subSlider.value = (newChild == thisChild) ? 1f : 0f;
+                        Slider subSlider = subRow.Find("OpacitySlider")?.GetComponent<Slider>();
+                        if (subSlider != null)
+                        {
+                            // Show only if this is the target row, hide others
+                            subSlider.value = isTargetRow ? 1f : 0f;
+                        }
                     }
                 }
             }
@@ -116,6 +122,43 @@ public class OpacityUIManager : MonoBehaviour
         {
             ApplyOpacity(subChild, rend, opacity);
         });
+
+        // === ISOLATE BUTTON HANDLER (SUB-OBJECT) ===
+        Button subIsolateButton = subRow.transform.Find("IsolateButton")?.GetComponent<Button>();
+        
+        subIsolateButton.onClick.AddListener(() =>
+        {
+            foreach (Transform parentRow in contentPanel)
+            {
+                // Find the main parent slider
+                Slider parentSlider = parentRow.Find("MainControls/OpacitySlider")?.GetComponent<Slider>();
+
+                // Is this the parent of the clicked subRow?
+                bool isParentOfTarget = (subRow.transform.parent == parentRow.Find("SubMenu"));
+
+                if (parentSlider != null)
+                    parentSlider.value = isParentOfTarget ? 1f : 0f;
+
+                // Handle sub-rows
+                Transform subMenuTransform = parentRow.Find("SubMenu");
+                if (subMenuTransform != null)
+                {
+                    foreach (Transform siblingSub in subMenuTransform)
+                    {
+                        Slider siblingSlider = siblingSub.Find("OpacitySlider")?.GetComponent<Slider>();
+                        if (siblingSlider != null)
+                            siblingSlider.value = (siblingSub == subRow) ? 1f : 0f;
+                    }
+                }
+            }
+
+            // 🔥 Explicitly force the clicked sub-row’s object visible
+            if (objectToSlider.TryGetValue(subChild, out Slider targetSlider))
+            {
+                targetSlider.value = 1f;
+            }
+        });
+
 
         // Enable OpenSubMenuButton if this is the first subrow
         if (wasEmpty)
