@@ -125,7 +125,7 @@ public class OpacityUIManager : MonoBehaviour
 
         // === ISOLATE BUTTON HANDLER (SUB-OBJECT) ===
         Button subIsolateButton = subRow.transform.Find("IsolateButton")?.GetComponent<Button>();
-        
+
         subIsolateButton.onClick.AddListener(() =>
         {
             foreach (Transform parentRow in contentPanel)
@@ -208,6 +208,10 @@ public class OpacityUIManager : MonoBehaviour
     // Applies opacity to a renderer
     private void ApplyOpacity(Transform obj, Renderer rend, float opacity)
     {
+
+        if (obj.GetComponent<DisabledBySlice>() != null)
+        return;
+
         if (rend != null)
         {
             if (opacity < 1f && rend.sharedMaterial != transparentMaterial)

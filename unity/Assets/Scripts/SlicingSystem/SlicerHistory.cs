@@ -24,6 +24,8 @@ public class SlicerHistory : MonoBehaviour
         {
             history.RemoveFirst();
         }
+        if (original.GetComponent<DisabledBySlice>() == null)
+            original.AddComponent<DisabledBySlice>();
     }
 
     // Undo the last slice operation
@@ -48,7 +50,14 @@ public class SlicerHistory : MonoBehaviour
         }
         // Reactivate the original object
         if (lastRecord.originalObject != null)
+        {
+            var marker = lastRecord.originalObject.GetComponent<DisabledBySlice>();
+            if (marker != null)
+                Destroy(marker); // Remove marker so opacity works again
+
             lastRecord.originalObject.SetActive(true);
+        }
+
 
         history.RemoveLast();
     }
