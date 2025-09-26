@@ -165,7 +165,7 @@ public class OpacityUIManager : MonoBehaviour
         if (wasEmpty)
         {
             Transform mainControls = subMenu.parent.Find("MainControls");
-            Button openButton = mainControls?.Find("OpenSubMenuButton")?.GetComponent<Button>();
+            Button openButton = mainControls?.Find("OpenSubMenuContainer/OpenSubMenuButton")?.GetComponent<Button>();
             if (openButton != null)
                 openButton.gameObject.SetActive(true);
         }
@@ -197,7 +197,7 @@ public class OpacityUIManager : MonoBehaviour
         if (subMenu.childCount == 0)
         {
             Transform mainControls = subMenu.parent.Find("MainControls");
-            Button openButton = mainControls?.Find("OpenSubMenuButton")?.GetComponent<Button>();
+            Button openButton = mainControls?.Find("OpenSubMenuContainer/OpenSubMenuButton")?.GetComponent<Button>();
             if (openButton != null)
                 openButton.gameObject.SetActive(false);
 
