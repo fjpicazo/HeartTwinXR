@@ -48,7 +48,6 @@
     <Analyzer Include="D:\Coding\UnityEditor\6000.0.51f1\Editor\Data\Tools\Unity.SourceGenerators\Unity.UIToolkit.SourceGenerator.dll" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="Assets\Scripts\DisabledBySlice.cs" />
     <Compile Include="Assets\ThirdPartyPackages\ezy-slice-master\EzySlice\Slicer.cs" />
     <Compile Include="Assets\ThirdPartyPackages\ezy-slice-master\EzySlice\Framework\Plane.cs" />
     <Compile Include="Assets\ThirdPartyPackages\ezy-slice-master\EzySlice\Framework\Triangle.cs" />
@@ -57,6 +56,7 @@
     <Compile Include="Assets\Scripts\LLM\LLMBoardUI.cs" />
     <Compile Include="Assets\Scripts\VR_Or_PC_Player_Controls\CameraProxy.cs" />
     <Compile Include="Assets\Scripts\LLM\LLMManager.cs" />
+    <Compile Include="Assets\Scripts\SlicingSystem\DisabledBySlice.cs" />
     <Compile Include="Assets\ThirdPartyPackages\OBJImport\OBJLoader.cs" />
     <Compile Include="Assets\ThirdPartyPackages\OBJImport\MTLLoader.cs" />
     <Compile Include="Assets\ThirdPartyPackages\OBJImport\TextureLoader\BinaryExtensions.cs" />
@@ -68,8 +68,8 @@
     <Compile Include="Assets\ThirdPartyPackages\ezy-slice-master\EzySlice\SlicerExtensions.cs" />
     <Compile Include="Assets\ThirdPartyPackages\ezy-slice-master\EzySlice\Framework\Line.cs" />
     <Compile Include="Assets\Scripts\UI\Organlibrary\OrganGroupData.cs" />
+    <Compile Include="Assets\Scripts\UI\OpacityMenu\CTRowHolder.cs" />
     <Compile Include="Assets\ThirdPartyPackages\OBJImport\TextureLoader\BMPLoader.cs" />
-    <Compile Include="Assets\Scripts\SubMenuToggle.cs" />
     <Compile Include="Assets\ThirdPartyPackages\OBJImport\TextureLoader\DDSLoader.cs" />
     <Compile Include="Assets\Scripts\VR_Or_PC_Player_Controls\CanvasCameraAssigner.cs" />
     <Compile Include="Assets\ThirdPartyPackages\OBJImport\OBJObjectBuilder.cs" />
@@ -79,12 +79,11 @@
     <Compile Include="Assets\Scripts\UI\Organlibrary\OrganLibraryData.cs" />
     <Compile Include="Assets\Scripts\VR_Or_PC_Player_Controls\InputAndPlayerSwitcher.cs" />
     <Compile Include="Assets\Scripts\UI\ResetManager.cs" />
+    <Compile Include="Assets\Scripts\UI\OpacityMenu\SubMenuToggle.cs" />
     <Compile Include="Assets\Scripts\UI\Organlibrary\OrganPartData.cs" />
     <Compile Include="Assets\Scripts\LLM\LLMClickable.cs" />
-    <Compile Include="Assets\Scripts\CTRowHolder.cs" />
     <Compile Include="Assets\ThirdPartyPackages\OBJImport\Samples\ObjFromStream.cs" />
     <Compile Include="Assets\ThirdPartyPackages\OBJImport\Samples\ObjFromFile.cs" />
-    <Compile Include="Assets\Scripts\UI\OpacityUIManager.cs" />
     <Compile Include="Assets\ThirdPartyPackages\OBJImport\TextureLoader\ImageUtils.cs" />
     <Compile Include="Assets\Scripts\MaintainGrabOffset.cs" />
     <Compile Include="Assets\ThirdPartyPackages\OBJImport\TextureLoader\ImageLoaderHelper.cs" />
@@ -100,6 +99,7 @@
     <Compile Include="Assets\Scripts\LLM\LLMBoardCloser.cs" />
     <Compile Include="Assets\ThirdPartyPackages\ezy-slice-master\EzySlice\Framework\TextureRegion.cs" />
     <Compile Include="Assets\ThirdPartyPackages\OBJImport\TextureLoader\ColorExtensions.cs" />
+    <Compile Include="Assets\Scripts\UI\OpacityMenu\OpacityUIManager.cs" />
     <Compile Include="Assets\Scripts\SlicingSystem\SlicerManager.cs" />
     <Compile Include="Assets\ThirdPartyPackages\OBJImport\OBJLoaderHelper.cs" />
     <Compile Include="Assets\Scripts\UI\Organlibrary\OrganDataReference.cs" />
