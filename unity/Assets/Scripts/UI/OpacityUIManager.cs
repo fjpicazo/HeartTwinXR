@@ -46,10 +46,11 @@ public class OpacityUIManager : MonoBehaviour
         {
             ApplyOpacity(thisChild, thisRend, opacity);
 
-            // Cascade to children
-            foreach (Transform sub in thisChild)
+            // Cascade to sub-rows in the submenu
+            foreach (Transform subRow in subMenu)
             {
-                if (objectToSlider.TryGetValue(sub, out Slider subSlider))
+                Slider subSlider = subRow.Find("OpacitySlider")?.GetComponent<Slider>();
+                if (subSlider != null)
                 {
                     subSlider.value = opacity; // triggers sub-slider handler
                 }
