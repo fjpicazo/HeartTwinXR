@@ -1710,6 +1710,7 @@ MonoBehaviour:
   markerColor: {r: 0, g: 0, b: 0, a: 1}
   slicerHistory: {fileID: 1662209060}
   ctObjectManager: {fileID: 1567199476}
+  opacityUIManager: {fileID: 887961726}
 --- !u!1 &465565008
 GameObject:
   m_ObjectHideFlags: 0
@@ -3827,8 +3828,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   targetRootObject: {fileID: 925166087}
-  originalRowPrefab: {fileID: 5728796015310447063, guid: 8a0342967f2300c44999e37a43f287d3, type: 3}
-  subRowPrefab: {fileID: 6104932494632547970, guid: 4c8596e5644dd954c9ca8c46fa4892d1, type: 3}
+  originalRowPrefab: {fileID: 6374576572845893854, guid: 8a0342967f2300c44999e37a43f287d3, type: 3}
+  subRowPrefab: {fileID: 7176236547954310226, guid: f6d55b320f09c0748832815a163c256b, type: 3}
   contentPanel: {fileID: 27348672}
   opaqueMaterial: {fileID: 2100000, guid: f9249cae48fa4b44f9aff796c374e180, type: 2}
   transparentMaterial: {fileID: 2100000, guid: d1456579eb2544e4283d66ad49d51097, type: 2}
