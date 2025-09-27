@@ -290,37 +290,27 @@ public class SlicerManager : MonoBehaviour
             Debug.LogWarning($"MeshSimplifier initialization failed: {e.Message}");
         }
 
-        // Yield outside try-catch
         yield return null;
 
-        // The Simplification Task should be started outside of the main try-catch block
         Task<MeshSimplifier> simplifyTask = null;
         if (simplifier != null)
         {
             try
             {
-                // Start the asynchronous task. This line is safe.
                 simplifyTask = MeshSimplificationHelper.SimplifyMeshAsync(simplifier, quality);
             }
             catch (System.Exception e)
             {
-                // This catch block handles any error that occurs while *starting* the task
                 Debug.LogWarning($"Failed to start mesh simplification task: {e.Message}");
             }
         }
 
-        // 4. Wait for the task to complete outside the try-catch block.
-        // The `while` loop is now safe to use.
         if (simplifyTask != null)
         {
             while (!simplifyTask.IsCompleted)
-            {
-                yield return null; // Wait for the next frame.
-            }
+                yield return null;
         }
 
-        // Now, process the results of the completed task inside a new try-catch block
-        // to handle potential errors during result retrieval.
         try
         {
             if (simplifyTask != null && simplifyTask.IsCompletedSuccessfully)
@@ -340,24 +330,33 @@ public class SlicerManager : MonoBehaviour
             }
             else
             {
-                // This handles cases where the task was canceled or failed in a way
-                // not caught by IsCompletedSuccessfully.
                 Debug.LogWarning("Mesh simplification task did not complete successfully. Using original mesh.");
             }
         }
         catch (System.Exception e)
         {
-            // This catch block handles any error that occurs while *getting* the results.
             Debug.LogWarning($"Mesh simplification failed during result retrieval: {e.Message}");
         }
 
+        // --- Collider setup ---
         MeshCollider mc = wrapper.GetComponent<MeshCollider>();
-        mc.sharedMesh = null; // Clear existing mesh to avoid issues
+        if (mc == null)
+            mc = wrapper.AddComponent<MeshCollider>();
+
+        mc.sharedMesh = null;
         mc.convex = true;
-        mc.sharedMesh = simplifiedMesh ;
-        // Yield after simplification and result processing.
+        mc.sharedMesh = simplifiedMesh;
+
         yield return null;
+
+        // --- FIX: Recompute attach point for grabbing ---
+        MaintainGrabOffset grab = wrapper.GetComponent<MaintainGrabOffset>();
+        if (grab == null)
+            grab = wrapper.AddComponent<MaintainGrabOffset>();
+
+        grab.RecomputeAttachFromCollider();
     }
+
 
 
 
