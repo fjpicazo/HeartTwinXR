@@ -93,7 +93,7 @@ public class DesktopGrabber : MonoBehaviour
 
         if (Physics.Raycast(ray, out RaycastHit hit, grabRange, defaultLayerMask))
         {
-            grabbedObject = hit.collider.gameObject;
+            grabbedObject = hit.rigidbody != null ? hit.rigidbody.gameObject : hit.collider.gameObject;
 
             // calculate offset from object pivot to hit point
             grabOffset = grabbedObject.transform.position - hit.point;
