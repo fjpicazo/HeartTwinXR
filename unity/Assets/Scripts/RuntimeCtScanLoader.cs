@@ -78,33 +78,32 @@ public class RuntimeCtScanLoader : MonoBehaviour
             return;
         }
 
-        // ✅ Instantiate components prefab
-        GameObject componentsInstance = Instantiate(componentsPrefab, sceneParent.transform);
-        componentsInstance.name = Path.GetFileNameWithoutExtension(filePath);
-        componentsInstance.tag = "Sliceable";
-        // ✅ Move imported mesh into components prefab
-        if (imported.transform.childCount > 0)
+        // ✅ Find all meshes in the imported object
+        MeshFilter[] meshFilters = imported.GetComponentsInChildren<MeshFilter>();
+        if (meshFilters.Length == 0)
         {
-            Transform meshChild = imported.transform.GetChild(0);
-            meshChild.SetParent(componentsInstance.transform, false);
-
-            // Apply material
-            Renderer[] renderers = meshChild.GetComponentsInChildren<Renderer>(true);
-            foreach (var r in renderers)
-                r.sharedMaterial = autoMaterial;
-
-            // Apply collider
-            MeshFilter mf = meshChild.GetComponentInChildren<MeshFilter>();
-            MeshCollider mc = componentsInstance.GetComponent<MeshCollider>();
-            if (mf != null && mc != null)
-                mc.sharedMesh = mf.sharedMesh;
+            Debug.LogError("❌ No meshes found in imported OBJ.");
+            Destroy(imported);
+            return;
         }
-        
+
+        foreach (var mf in meshFilters)
+        {
+            Mesh mesh = mf.sharedMesh;
+            if (mesh == null) continue;
+
+            string objectName = $"{Path.GetFileNameWithoutExtension(filePath)}_{mf.name}";
+            CTObjectManager.Instance.SpawnCTObject(objectName, mesh, autoMaterial);
+
+            Debug.Log($"✅ Created runtime CT submesh: {objectName}");
+        }
+
         // Cleanup wrapper
         Destroy(imported);
 
-        Debug.Log($"✅ Created runtime CT model: {componentsInstance.name}");
+        Debug.Log($"✅ Finished importing OBJ: {Path.GetFileNameWithoutExtension(filePath)}");
     }
+
 
 
     private string ResolveModelsPath()

@@ -28,6 +28,7 @@ public class CTObjectManager : MonoBehaviour
 
     void Start()
     {
+       
         foreach (Transform child in ctRootParent.transform)
         {
             RegisterCTObject(child.gameObject);
@@ -39,6 +40,7 @@ public class CTObjectManager : MonoBehaviour
                 mr.sharedMaterial = defaultMaterial;
             }
         }
+        
     }
     
     /// <summary>
@@ -68,17 +70,20 @@ public class CTObjectManager : MonoBehaviour
         );
         obj.name = name;
 
-        // Apply scale relative to parent
-        obj.transform.localScale = parent.transform.localScale;
 
         // Apply mesh + material
         ApplyMeshAndMaterial(obj, mesh, mat);
 
         // Register in UI
-        if (isChild)
+        if (isChild){
+            obj.transform.localScale = parent.transform.localScale; // match parent scale
             RegisterCTObjectChild(obj, parent); // parent relationship only for UI
-        else
+        } else
+        {
+            ApplyMeshCollider(obj); // ensure collider is set
+            obj.transform.localScale = Vector3.one; // reset scale
             RegisterCTObject(obj);
+        }
 
         return obj;
     }
@@ -154,6 +159,25 @@ public class CTObjectManager : MonoBehaviour
             mr.sharedMaterial = defaultMaterial;
         else
             Debug.LogWarning($"CTObjectManager: No material provided and no defaultMaterial assigned for {obj.name}");
+
+       
+    }
+
+    /// <summary>
+    /// Applies/updates a MeshCollider using the RenderChild's Mesh.
+    /// </summary>
+    private void ApplyMeshCollider(GameObject obj)
+    {
+        Transform renderChild = obj.transform.Find("RenderChild");
+        if (renderChild == null) return;
+
+        MeshFilter mf = renderChild.GetComponent<MeshFilter>();
+        if (mf == null || mf.sharedMesh == null) return;
+
+        MeshCollider mc = obj.GetComponent<MeshCollider>();
+        if (mc == null) mc = obj.AddComponent<MeshCollider>();
+
+        mc.sharedMesh = mf.sharedMesh;
     }
 
 
