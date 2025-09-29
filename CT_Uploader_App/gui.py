@@ -20,7 +20,7 @@ APP_TITLE = "CT Uploader App"
 def get_repo_root() -> str:
     """Repo root = 2 levels above gui.py"""
     here = os.path.dirname(os.path.abspath(__file__))         # .../viewer/CT_Uploader_App
-    return os.path.abspath(os.path.join(here, "..", ".."))    # repo root
+    return os.path.abspath(os.path.join(here, ".."))    # repo root
 
 def get_exe_path() -> str:
     """Unity exe path"""

@@ -1,0 +1,23 @@
+{
+    "name": "Segmentation of X",
+    "description": "Segmentation",
+    "reference": "Jakob",
+    "licence": "-",
+    "release": "0.0",
+    "channel_names": {
+        "0": "CT"
+    },
+    "labels": {
+        "background": 0,
+        "heart_myocardium": 1,
+        "heart_atrium_left": 2,
+        "heart_ventricle_left": 3,
+        "heart_atrium_right": 4,
+        "heart_ventricle_right": 5,
+        "aorta": 6,
+        "pulmonary_artery": 7
+    },
+    "numTraining": 1559,
+    "file_ending": ".nii.gz",
+    "overwrite_image_reader_writer": "NibabelIOWithReorient"
+}

@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: db9ddcd6e895b4bcaba314f7824c6602
+guid: d9c1d1cc1abb03b408177bcab20cb338
 ModelImporter:
   serializedVersion: 22200
   internalIDToNameTable: []
@@ -30,7 +30,7 @@ ModelImporter:
     extraExposedTransformPaths: []
     extraUserProperties: []
     clipAnimations: []
-    isReadable: 1
+    isReadable: 0
   meshes:
     lODScreenPercentages: []
     globalScale: 1
