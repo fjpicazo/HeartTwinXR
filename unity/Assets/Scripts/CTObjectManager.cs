@@ -29,17 +29,17 @@ public class CTObjectManager : MonoBehaviour
     void Start()
     {
        
-        foreach (Transform child in ctRootParent.transform)
-        {
-            RegisterCTObject(child.gameObject);
+        // foreach (Transform child in ctRootParent.transform)
+        // {
+        //     RegisterCTObject(child.gameObject);
 
-            // Ensure child has a material
-            MeshRenderer mr = child.GetComponent<MeshRenderer>();
-            if (mr != null && mr.sharedMaterial == null && defaultMaterial != null)
-            {
-                mr.sharedMaterial = defaultMaterial;
-            }
-        }
+        //     // Ensure child has a material
+        //     MeshRenderer mr = child.GetComponent<MeshRenderer>();
+        //     if (mr != null && mr.sharedMaterial == null && defaultMaterial != null)
+        //     {
+        //         mr.sharedMaterial = defaultMaterial;
+        //     }
+        // }
         
     }
     

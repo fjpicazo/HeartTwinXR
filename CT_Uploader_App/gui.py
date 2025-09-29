@@ -29,7 +29,7 @@ def get_exe_path() -> str:
 def get_api_exe_path() -> str:
     """HeartBuddy API exe path"""
     return os.path.abspath(os.path.join(
-        get_repo_root(), "backend", "heartBuddyFlaskAPI", "dist", "HeartBuddyApi.exe"
+        get_repo_root(), "backend", "services", "dist", "HeartBuddyApi.exe"
     ))
 
 def get_export_folder(case_name: str) -> str:

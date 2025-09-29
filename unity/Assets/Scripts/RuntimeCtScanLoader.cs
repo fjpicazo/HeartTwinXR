@@ -108,18 +108,19 @@ public class RuntimeCtScanLoader : MonoBehaviour
 
     private string ResolveModelsPath()
     {
-#if UNITY_EDITOR
-                // 👨‍💻 In Editor, looks at editormodelsfolder dirctory beside Unity Folder
-                return Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", editorModelsFolder));
-#elif UNITY_STANDALONE
-                // 💻 In PC builds, look beside the .exe
-                string buildRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-                return Path.Combine(buildRoot, buildModelsFolder);
-#elif UNITY_ANDROID
-                // 📱 On Quest standalone, load from external storage
-                return Path.Combine("/storage/emulated/0", androidModelsFolder);
-#else
-        return Application.dataPath;
-        #endif
+    #if UNITY_EDITOR
+        string fullPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", editorModelsFolder));
+    #elif UNITY_STANDALONE
+        string buildRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+        string fullPath = Path.Combine(buildRoot, buildModelsFolder);
+    #elif UNITY_ANDROID
+        string fullPath = Path.Combine("/storage/emulated/0", androidModelsFolder);
+    #else
+        string fullPath = Application.dataPath;
+    #endif
+
+        Debug.Log($"🔍 Looking for models at: {fullPath}, Exists? {Directory.Exists(fullPath)}");
+        return fullPath;
     }
+
 }

@@ -2,7 +2,6 @@
 using UnityEngine.UI;
 using TMPro;
 using System.Collections.Generic;
-using UnityEditor.VersionControl;
 using System.Collections;
 
 public class OpacityUIManager : MonoBehaviour

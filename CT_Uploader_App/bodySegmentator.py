@@ -40,45 +40,61 @@ def load_nifti(filepath):
 # Save mesh to OBJ (with normals fixed)
 # ---------------------------
 
+import numpy as np
+import trimesh
+import xatlas
 
+def save_to_obj(verts, faces, output_path, orig_normals=None):
+    verts = np.asarray(verts, dtype=np.float32, order="C")
+    faces = np.asarray(faces, dtype=np.uint32, order="C")
 
-def save_to_obj(verts, faces, output_path):
-    # Build mesh without auto-processing (keep CT coordinates)
     mesh = trimesh.Trimesh(vertices=verts, faces=faces, process=False)
-
-    # Compute normals
     mesh.fix_normals()
-    _ = mesh.vertex_normals  # force compute
+    normals = np.asarray(mesh.vertex_normals, dtype=np.float32, order="C")
 
-    # ---- UV unwrap via xatlas (defaults only in Python binding) ----
+    # If marching_cubes gave us normals, prefer those
+    if orig_normals is not None:
+        normals = np.asarray(orig_normals, dtype=np.float32, order="C")
+
     try:
-        vmapping, indices, uvs = xatlas.parametrize(mesh.vertices, mesh.faces)
+        vmapping, new_indices, uvs = xatlas.parametrize(verts, faces, normals=normals)
 
-        # xatlas returns UVs per-face-vertex; flatten if needed
-        if uvs.ndim == 3 and uvs.shape[1:] == (3, 2):
-            # Flatten per-face UVs into per-vertex
-            uvs_flat = uvs.reshape(-1, 2)
-            verts_flat = mesh.vertices[indices.reshape(-1)]
-            faces_flat = np.arange(len(uvs_flat)).reshape(-1, 3)
+        if uvs.ndim == 2 and uvs.shape[1] == 2:
+            # New vertex set + faces + uvs directly
+            verts_new   = verts[vmapping]
+            faces_new   = new_indices
+            uvs_new     = uvs
+            normals_new = normals[vmapping]
 
-            mesh = trimesh.Trimesh(vertices=verts_flat,
-                                   faces=faces_flat,
-                                   process=False)
-            mesh.visual.uv = uvs_flat
+        elif uvs.ndim == 3 and uvs.shape[1:] == (3, 2):
+            # Per-face-vertex UVs (older binding)
+            verts_new   = verts[new_indices.reshape(-1)]
+            faces_new   = np.arange(len(verts_new), dtype=np.uint32).reshape(-1, 3)
+            uvs_new     = uvs.reshape(-1, 2)
+            normals_new = normals[new_indices.reshape(-1)]
         else:
-            mesh.visual.uv = uvs
+            raise RuntimeError(f"Unexpected UV shape: {uvs.shape}")
 
-        # Attach texture visual so UVs are exported
-        mesh.visual = trimesh.visual.texture.TextureVisuals(uv=mesh.visual.uv)
+        # Normalize UVs to [0,1]
+        uv_min = uvs_new.min(axis=0)
+        uv_max = uvs_new.max(axis=0)
+        uvs_new = (uvs_new - uv_min) / np.maximum((uv_max - uv_min), 1e-8)
+
+        # Build mesh with proper normals + UVs
+        mesh = trimesh.Trimesh(vertices=verts_new,
+                               faces=faces_new,
+                               process=False,
+                               vertex_normals=normals_new)
+        mesh.visual = trimesh.visual.texture.TextureVisuals(uv=uvs_new)
 
     except Exception as e:
         print(f"⚠️ UV unwrap failed, exporting without UVs: {e}")
         mesh.visual = None
+        mesh.fix_normals()
 
-    # Export OBJ with normals + UVs
-    mesh.export(output_path, file_type="obj", include_normals=True, include_texture=True)
-    print(f"💾 Saved mesh with UVs + normals: {output_path}")
-
+    mesh.export(output_path, file_type="obj",
+                include_normals=True, include_texture=True)
+    print(f"💾 Saved mesh with {'UVs + ' if mesh.visual is not None else ''}normals: {output_path}")
 
 # ---------------------------
 # Main
