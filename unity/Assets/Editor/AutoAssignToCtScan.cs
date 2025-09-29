@@ -2,10 +2,17 @@
 using UnityEditor;
 using System.IO;
 
-
 public class AutoAssignToCtScan : AssetPostprocessor
 {
     private static Material autoMaterial;
+
+    // 🔹 Runs before Unity imports a model
+    void OnPreprocessModel()
+    {
+        var importer = (ModelImporter)assetImporter;
+        // Force mesh data to be accessible at runtime
+        importer.isReadable = true;
+    }
 
     static void OnPostprocessAllAssets(
         string[] importedAssets,
@@ -15,7 +22,6 @@ public class AutoAssignToCtScan : AssetPostprocessor
     {
         string targetFolder = "assets/ct_model/"; // normalized lowercase path
         string ComponentsPrefabPath = "Assets/Resources/Prefab/CT Scan Components.prefab";
-
 
         foreach (string assetPathRaw in importedAssets)
         {
@@ -28,10 +34,9 @@ public class AutoAssignToCtScan : AssetPostprocessor
             GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(assetPathRaw);
             if (prefab == null) continue;
 
-            //loads materials and prefab
+            // Load materials and prefab
             autoMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/Materials/CT_Material_Opaque.mat");
             GameObject componentsPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(ComponentsPrefabPath);
-
 
             if (autoMaterial == null)
             {
@@ -57,7 +62,8 @@ public class AutoAssignToCtScan : AssetPostprocessor
                 componentsInstance.name = prefab.name;
                 componentsInstance.transform.SetParent(sceneParent.transform, false);
                 componentsInstance.tag = "Sliceable";
-                // ✅ Move the mesh inside the components prefab (child of instanceInScene)
+
+                // ✅ Move the mesh inside the components prefab
                 if (instanceInScene.transform.childCount > 0)
                 {
                     Transform meshChild = instanceInScene.transform.GetChild(0);
@@ -77,7 +83,7 @@ public class AutoAssignToCtScan : AssetPostprocessor
                     }
                 }
 
-                // ✅ Now delete the wrapper
+                // ✅ Delete wrapper
                 GameObject.DestroyImmediate(instanceInScene);
 
                 Debug.Log($"✅ Created: {componentsInstance.name} under CT_Model — prefab connection preserved");

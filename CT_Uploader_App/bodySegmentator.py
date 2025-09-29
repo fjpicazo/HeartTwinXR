@@ -3,20 +3,9 @@ import numpy as np
 import nibabel as nib
 from skimage import measure
 import trimesh
+import xatlas
 from scipy.ndimage import gaussian_filter
 from totalsegmentator.python_api import totalsegmentator
-
-# ---------------------------
-# Set model dir
-# ---------------------------
-def set_model_dir(model_dir="models/totalsegmentatorv2"):
-    """
-    Ensures TOTALSEG_HOME_DIR is set.
-    v2 will automatically download missing models if not present.
-    """
-    os.makedirs(model_dir, exist_ok=True)
-    os.environ["TOTALSEG_HOME_DIR"] = os.path.abspath(model_dir)
-    print(f"ℹ️ Using model directory: {model_dir}")
 
 # ---------------------------
 # Run TotalSegmentator v2
@@ -50,21 +39,29 @@ def load_nifti(filepath):
 # ---------------------------
 # Save mesh to OBJ (with normals fixed)
 # ---------------------------
+
 def save_to_obj(verts, faces, output_path):
-    # Let trimesh process geometry
-    mesh = trimesh.Trimesh(vertices=verts, faces=faces, process=True)
-    # Recalculate/fix normals so Unity renders correctly
+    # Keep original CT coordinates
+    mesh = trimesh.Trimesh(vertices=verts, faces=faces, process=False)
+
+    # Make sure normals are computed
     mesh.fix_normals()
-    mesh.export(output_path)
-    print(f"💾 Saved mesh: {output_path}")
+    mesh.vertex_normals  # force compute
+
+    # ---- UV unwrap via xatlas ----
+    vmapping, indices, uvs = xatlas.parametrize(mesh.vertices, mesh.faces)
+    mesh.visual.uv = uvs[indices]
+
+    # Export with normals + UVs
+    mesh.export(output_path, include_normals=True)
+    print(f"💾 Saved mesh with UVs + normals: {output_path}")
+
+
 
 # ---------------------------
 # Main
 # ---------------------------
-def main(ct_path, output_dir):
-    # sets model directory
-    set_model_dir(model_dir="models/totalsegmentatorv2")
-    
+def main(ct_path, output_dir):  
     seg_dir = "scanToObjOutput/segmentationMask"
     os.makedirs(output_dir, exist_ok=True)
 
