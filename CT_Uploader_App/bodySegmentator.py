@@ -40,22 +40,44 @@ def load_nifti(filepath):
 # Save mesh to OBJ (with normals fixed)
 # ---------------------------
 
+
+
 def save_to_obj(verts, faces, output_path):
-    # Keep original CT coordinates
+    # Build mesh without auto-processing (keep CT coordinates)
     mesh = trimesh.Trimesh(vertices=verts, faces=faces, process=False)
 
-    # Make sure normals are computed
+    # Compute normals
     mesh.fix_normals()
-    mesh.vertex_normals  # force compute
+    _ = mesh.vertex_normals  # force compute
 
-    # ---- UV unwrap via xatlas ----
-    vmapping, indices, uvs = xatlas.parametrize(mesh.vertices, mesh.faces)
-    mesh.visual.uv = uvs[indices]
+    # ---- UV unwrap via xatlas (defaults only in Python binding) ----
+    try:
+        vmapping, indices, uvs = xatlas.parametrize(mesh.vertices, mesh.faces)
 
-    # Export with normals + UVs
-    mesh.export(output_path, include_normals=True)
+        # xatlas returns UVs per-face-vertex; flatten if needed
+        if uvs.ndim == 3 and uvs.shape[1:] == (3, 2):
+            # Flatten per-face UVs into per-vertex
+            uvs_flat = uvs.reshape(-1, 2)
+            verts_flat = mesh.vertices[indices.reshape(-1)]
+            faces_flat = np.arange(len(uvs_flat)).reshape(-1, 3)
+
+            mesh = trimesh.Trimesh(vertices=verts_flat,
+                                   faces=faces_flat,
+                                   process=False)
+            mesh.visual.uv = uvs_flat
+        else:
+            mesh.visual.uv = uvs
+
+        # Attach texture visual so UVs are exported
+        mesh.visual = trimesh.visual.texture.TextureVisuals(uv=mesh.visual.uv)
+
+    except Exception as e:
+        print(f"⚠️ UV unwrap failed, exporting without UVs: {e}")
+        mesh.visual = None
+
+    # Export OBJ with normals + UVs
+    mesh.export(output_path, file_type="obj", include_normals=True, include_texture=True)
     print(f"💾 Saved mesh with UVs + normals: {output_path}")
-
 
 
 # ---------------------------
