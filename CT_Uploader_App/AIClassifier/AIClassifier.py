@@ -1,4 +1,5 @@
 import torch
+import json
 import torch.nn as nn
 import torch.nn.functional as F
 import numpy as np
@@ -85,7 +86,6 @@ def standardize_ct_volume(volume, target_size=(128, 128, 64), mode='resize'):
     standardized = zoom(volume, [t/s for t, s in zip(target_size, volume.shape)], order=1)
     return standardized
 
-# --- The Main Inference Function ---
 def run_ai_classifier(ct_image_path, destination_path=None):
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
     MODEL_PATH = os.path.join(BASE_DIR, "final_resnet_model_complete_2_diseases.pth")
@@ -104,37 +104,54 @@ def run_ai_classifier(ct_image_path, destination_path=None):
     model.load_state_dict(new_state_dict)
     model.eval()
 
+    # Your existing diseases
     disease_labels = ["ASD", "VSD"]
 
     try:
         ct_volume = nib.load(ct_image_path).get_fdata()
         standardized_ct = standardize_ct_volume(ct_volume, target_size=(128, 128, 64))
 
-        # A placeholder for the second channel (the mask)
-        dummy_mask = np.zeros_like(standardized_ct)
+        dummy_mask = np.zeros_like(standardized_ct)  # second channel placeholder
         input_array = np.stack([standardized_ct, dummy_mask], axis=0)
-        
         input_tensor = torch.from_numpy(input_array).unsqueeze(0).float()
-
     except Exception as e:
         print(f"Error during 3D preprocessing: {e}")
         return []
 
     with torch.no_grad():
         print("Running model inference...")
-        output = model(input_tensor)
+        output = model(input_tensor)                    # logits [1, C]
         print("Model inference complete.")
-        probs = torch.softmax(output, dim=1)
-        idx = torch.argmax(probs, dim=1).item()
-        detected = [disease_labels[idx]]
-    
-    # Print the result to the console
-    print(f"Detected disease(s): {', '.join(detected)}")
+        probs = torch.softmax(output, dim=1)[0]         # [C]
 
+    # Build confidences for ALL diseases (plain floats for JSON safety)
+    confidences = {label: float(probs[i].item()) for i, label in enumerate(disease_labels)}
+
+    # Top-1 prediction (keeps your original behavior)
+    idx = int(torch.argmax(probs).item())
+    detected = [disease_labels[idx]]
+
+    print(f"Detected disease(s): {', '.join(detected)}")
+    print("Confidences:", {k: round(v, 4) for k, v in confidences.items()})
+
+    # Write TXT (unchanged)
     if destination_path:
         with open(destination_path, 'w') as f:
             for disease in detected:
                 f.write(f"{disease}\n")
-                
-    print(f"Results saved to {destination_path}")
+        print(f"Results saved to {destination_path}")
+
+        # Also write JSON next to the TXT (same stem, .json)
+        base, _ = os.path.splitext(destination_path)
+        json_path = base + ".json"
+        payload = {
+            "predicted": detected[0],
+            "confidences": confidences,          # includes ASD and VSD
+            "labels": disease_labels             # explicit list of diseases in the model
+        }
+        with open(json_path, "w") as jf:
+            json.dump(payload, jf, indent=2)
+        print(f"JSON confidences saved to {json_path}")
+
     return detected
+
