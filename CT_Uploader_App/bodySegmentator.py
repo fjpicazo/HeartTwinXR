@@ -6,7 +6,11 @@ import trimesh
 import xatlas
 from scipy.ndimage import gaussian_filter
 from totalsegmentator.python_api import totalsegmentator
+import shutil
 
+# ---------------------------
+# Run TotalSegmentator v2
+# ---------------------------
 # ---------------------------
 # Run TotalSegmentator v2
 # ---------------------------
@@ -16,7 +20,11 @@ def run_totalsegmentator(ct_path, seg_output_dir, task="total", fast=False):
     Produces segmentation masks (one NIfTI per structure) in seg_output_dir.
     Available tasks in v2 include: "total", "heart", "lung_vessels", etc.
     """
+    # Clear the segmentation directory first
+    if os.path.exists(seg_output_dir):
+        shutil.rmtree(seg_output_dir)
     os.makedirs(seg_output_dir, exist_ok=True)
+
     print(f"🟢 Running TotalSegmentator v2 ({task}) on {ct_path} ...")
 
     totalsegmentator(
@@ -28,7 +36,6 @@ def run_totalsegmentator(ct_path, seg_output_dir, task="total", fast=False):
 
     print("✅ TotalSegmentator v2 completed.")
     return seg_output_dir
-
 # ---------------------------
 # Load NIfTI
 # ---------------------------
