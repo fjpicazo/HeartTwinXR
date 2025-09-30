@@ -193,7 +193,7 @@ public class SlicerManager : MonoBehaviour
             Destroy(top); // remove temporary EzySlice hull
 
             // Spawn using CTObjectManager
-            wrappedTop = ctObjectManager.SpawnCTObjectChild(top.name, topMesh, target);
+            wrappedTop = ctObjectManager.SpawnCTObjectChild(top.name, topMesh, target, target.GetComponentInChildren<Renderer>().sharedMaterial);
 
             StartCoroutine(AssignConvexColliderSafely(wrappedTop, 0.001f));
         }
@@ -211,7 +211,7 @@ public class SlicerManager : MonoBehaviour
 
             Destroy(bottom); // remove temporary EzySlice hull
 
-            wrappedBottom = ctObjectManager.SpawnCTObjectChild(bottom.name, bottomMesh, target);
+            wrappedBottom = ctObjectManager.SpawnCTObjectChild(bottom.name, bottomMesh, target, target.GetComponentInChildren<Renderer>().sharedMaterial);
 
             StartCoroutine(AssignConvexColliderSafely(wrappedBottom, 0.001f));
         }

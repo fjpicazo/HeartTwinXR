@@ -40,16 +40,16 @@ public class CTObjectManager : MonoBehaviour
     /// </summary>
     public GameObject SpawnCTObject(string name, Mesh mesh)
     {
-        return SpawnCTObjectInternal(name, mesh, ctRootParent, isChild: false);
+        return SpawnCTObjectInternal(name, mesh, ctRootParent, isChild: false, null);
     }
 
-    public GameObject SpawnCTObjectChild(string name, Mesh mesh, GameObject parent)
+    public GameObject SpawnCTObjectChild(string name, Mesh mesh, GameObject parent, Material mat = null)
     {
         if (parent == null) parent = ctRootParent;
-        return SpawnCTObjectInternal(name, mesh, parent, isChild: true);
+        return SpawnCTObjectInternal(name, mesh, parent, isChild: true, mat);
     }
 
-    private GameObject SpawnCTObjectInternal(string name, Mesh mesh, GameObject parent, bool isChild)
+    private GameObject SpawnCTObjectInternal(string name, Mesh mesh, GameObject parent, bool isChild, Material mat)
     {
         if (parent == null) parent = ctRootParent;
 
@@ -64,7 +64,7 @@ public class CTObjectManager : MonoBehaviour
 
 
         // Apply mesh + material based on obj name
-        ApplyMeshAndMaterial(obj, mesh);
+        ApplyMeshAndMaterial(obj, mesh, mat);
 
         // Register in UI
         if (isChild){
@@ -118,7 +118,7 @@ public class CTObjectManager : MonoBehaviour
     /// Adds MeshFilter + MeshRenderer to a child under CT components, then assigns mesh + material.
     /// Falls back to defaultMaterial if no material given.
     /// </summary>
-    private void ApplyMeshAndMaterial(GameObject obj, Mesh mesh)
+    private void ApplyMeshAndMaterial(GameObject obj, Mesh mesh, Material mat)
     {
         // Look for or create "RenderChild"
         Transform renderChild = obj.transform.Find("RenderChild");
@@ -137,8 +137,10 @@ public class CTObjectManager : MonoBehaviour
         MeshRenderer mr = renderChild.GetComponent<MeshRenderer>();
         if (mr == null) mr = renderChild.gameObject.AddComponent<MeshRenderer>();
 
-        // Assign material based on name
-        MaterialManager.Instance.ApplyMaterial(obj, obj.name);
+        if (mat != null)
+            MaterialManager.Instance.ApplyMaterial(obj, mat);
+        else
+            MaterialManager.Instance.ApplyMaterial(obj, obj.name);
     }
 
 

@@ -140,6 +140,7 @@ public class MaterialManager : MonoBehaviour
         return defaultMat;
     }
 
+    //applys a material corresponding from the bodyparts name to the mesh render in the object
     public void ApplyMaterial(GameObject obj, string bodyPart)
     {
         var mat = GetMaterialForBodyPart(bodyPart);
@@ -153,4 +154,15 @@ public class MaterialManager : MonoBehaviour
             Debug.LogWarning($"⚠️ No MeshRenderer found in {obj.name} or its children.");
     }
 
+    //applys a material to the mesh render in the object
+    public void ApplyMaterial(GameObject obj, Material mat)
+    {
+
+        MeshRenderer mr = obj.GetComponentInChildren<MeshRenderer>();
+        if (mr != null)
+            mr.sharedMaterial = mat;
+        else
+            Debug.LogWarning($"⚠️ No MeshRenderer found in {obj.name} or its children.");
+    }
 }
+
