@@ -141,7 +141,7 @@ def main(ct_path, output_dir):
             save_to_obj(
                 verts_smooth,
                 faces_smooth,
-                os.path.join(output_dir, f"{label_name}_smooth.obj")
+                os.path.join(output_dir, f"{label_name}.obj")
             )
 
         except Exception as e:

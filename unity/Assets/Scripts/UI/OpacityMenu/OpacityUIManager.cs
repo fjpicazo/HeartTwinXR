@@ -10,8 +10,6 @@ public class OpacityUIManager : MonoBehaviour
     public GameObject originalRowPrefab;  // For top-level models
     public GameObject subRowPrefab;       // For sub-objects
     public Transform contentPanel;        // ScrollView Content object
-    public Material opaqueMaterial;
-    public Material transparentMaterial;
 
     // Dictionary to map model objects -> their UI slider
     private Dictionary<Transform, Slider> objectToSlider = new Dictionary<Transform, Slider>();
@@ -189,7 +187,8 @@ public class OpacityUIManager : MonoBehaviour
         // Check if submenu is now empty and disable it and the expand submenu button if so
         StartCoroutine(CheckIfSubMenuEmptyNextFrame(subMenu));
     }
-
+    
+    // Waits one frame then checks if submenu is empty, if so disables it and its open button
     private IEnumerator CheckIfSubMenuEmptyNextFrame(Transform subMenu)
     {
         yield return null; // wait one frame
@@ -205,25 +204,22 @@ public class OpacityUIManager : MonoBehaviour
     }
 
 
-    // Applies opacity to a renderer
     private void ApplyOpacity(Transform obj, Renderer rend, float opacity)
     {
-
         if (obj.GetComponent<DisabledBySlice>() != null)
-        return;
+            return;
 
-        if (rend != null)
+        if (rend != null && rend.sharedMaterial != null)
         {
-            if (opacity < 1f && rend.sharedMaterial != transparentMaterial)
-            {
-                rend.sharedMaterial = new Material(transparentMaterial);
-            }
-            else if (opacity >= 1f && rend.sharedMaterial != opaqueMaterial)
-            {
-                rend.sharedMaterial = new Material(opaqueMaterial);
-            }
-
             Material mat = rend.material;
+
+            // Toggle mode depending on opacity
+            if (opacity < 1f)
+                SetMaterialMode(mat, true);  // transparent
+            else
+                SetMaterialMode(mat, false); // opaque
+
+            // Apply alpha
             Color c = mat.color;
             c.a = opacity;
             mat.color = c;
@@ -231,6 +227,34 @@ public class OpacityUIManager : MonoBehaviour
             obj.gameObject.SetActive(opacity > 0f);
         }
     }
+
+    // Sets the material to either transparent or opaque mode
+    public static void SetMaterialMode(Material mat, bool transparent)
+{
+    if (transparent)
+    {
+        // Transparent mode
+        mat.SetFloat("_Surface", 1); // URP Lit shader keyword
+        mat.SetFloat("_Mode", 3);    // Built-in Standard shader (3 = Transparent)
+        mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        mat.SetInt("_ZWrite", 0);
+        mat.EnableKeyword("_ALPHABLEND_ON");
+        mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+    }
+    else
+    {
+        // Opaque mode
+        mat.SetFloat("_Surface", 0);
+        mat.SetFloat("_Mode", 0); // Standard shader (0 = Opaque)
+        mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.One);
+        mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.Zero);
+        mat.SetInt("_ZWrite", 1);
+        mat.DisableKeyword("_ALPHABLEND_ON");
+        mat.renderQueue = -1;
+    }
+}
+
 
     // Resets all models to be fully opaque.
     public void ResetAll()

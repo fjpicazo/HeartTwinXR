@@ -12,7 +12,6 @@ public class SlicerManager : MonoBehaviour
     [Header("Slicing Settings")]
     public GameObject CTComponentsPrefab;
     public GameObject ParentObject;
-    public Material crossSectionMaterial;
     
     
 
@@ -180,7 +179,7 @@ public class SlicerManager : MonoBehaviour
         GameObject wrappedBottom = null;
 
         // --- Handle Top Hull ---
-        GameObject top = hull.CreateUpperHull(mfObj, crossSectionMaterial);
+        GameObject top = hull.CreateUpperHull(mfObj);
         if (top != null)
         {
             CopyTransform(mf.transform, top.transform);
@@ -190,18 +189,17 @@ public class SlicerManager : MonoBehaviour
 
             // Extract mesh/material before destroying the temporary hull
             Mesh topMesh = top.GetComponentInChildren<MeshFilter>().sharedMesh;
-            Material topMat = top.GetComponentInChildren<Renderer>()?.sharedMaterial;
 
             Destroy(top); // remove temporary EzySlice hull
 
             // Spawn using CTObjectManager
-            wrappedTop = ctObjectManager.SpawnCTObjectChild(top.name, topMesh, target, topMat);
+            wrappedTop = ctObjectManager.SpawnCTObjectChild(top.name, topMesh, target);
 
             StartCoroutine(AssignConvexColliderSafely(wrappedTop, 0.001f));
         }
 
         // --- Handle Bottom Hull ---
-        GameObject bottom = hull.CreateLowerHull(mfObj, crossSectionMaterial);
+        GameObject bottom = hull.CreateLowerHull(mfObj);
         if (bottom != null)
         {
             CopyTransform(mf.transform, bottom.transform);
@@ -210,11 +208,10 @@ public class SlicerManager : MonoBehaviour
             RemoveCaps(bottom);
 
             Mesh bottomMesh = bottom.GetComponentInChildren<MeshFilter>().sharedMesh;
-            Material bottomMat = bottom.GetComponentInChildren<Renderer>()?.sharedMaterial;
 
             Destroy(bottom); // remove temporary EzySlice hull
 
-            wrappedBottom = ctObjectManager.SpawnCTObjectChild(bottom.name, bottomMesh, target, bottomMat);
+            wrappedBottom = ctObjectManager.SpawnCTObjectChild(bottom.name, bottomMesh, target);
 
             StartCoroutine(AssignConvexColliderSafely(wrappedBottom, 0.001f));
         }
@@ -278,7 +275,6 @@ public class SlicerManager : MonoBehaviour
         Mesh simplifiedMesh = meshCopy;
 
         MeshSimplifier simplifier = null;
-        bool simplificationSucceeded = false;
 
         try
         {
@@ -321,7 +317,6 @@ public class SlicerManager : MonoBehaviour
                     simplifiedMesh = simplifiedResult.ToMesh();
                     simplifiedMesh.RecalculateBounds();
                     simplifiedMesh.RecalculateNormals();
-                    simplificationSucceeded = true;
                 }
                 else
                 {

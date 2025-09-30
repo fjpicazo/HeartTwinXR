@@ -12,8 +12,6 @@ public class CTObjectManager : MonoBehaviour
     [Header("Parents")]
     public GameObject ctRootParent; // Where CT objects get spawned in the hierarchy if no parent given
 
-    [Header("Defaults")]
-    public Material defaultMaterial; // <- assign in Inspector
 
 
     private List<GameObject> ctObjects = new List<GameObject>();
@@ -29,35 +27,29 @@ public class CTObjectManager : MonoBehaviour
     void Start()
     {
        
-        // foreach (Transform child in ctRootParent.transform)
-        // {
-        //     RegisterCTObject(child.gameObject);
-
-        //     // Ensure child has a material
-        //     MeshRenderer mr = child.GetComponent<MeshRenderer>();
-        //     if (mr != null && mr.sharedMaterial == null && defaultMaterial != null)
-        //     {
-        //         mr.sharedMaterial = defaultMaterial;
-        //     }
-        // }
+        foreach (Transform child in ctRootParent.transform)
+        {
+            RegisterCTObject(child.gameObject);
+            
+        }
         
     }
     
     /// <summary>
     /// Spawns a CT object with a dynamically assigned mesh + material at the root.
     /// </summary>
-    public GameObject SpawnCTObject(string name, Mesh mesh, Material mat = null)
+    public GameObject SpawnCTObject(string name, Mesh mesh)
     {
-        return SpawnCTObjectInternal(name, mesh, ctRootParent, mat, isChild: false);
+        return SpawnCTObjectInternal(name, mesh, ctRootParent, isChild: false);
     }
 
-    public GameObject SpawnCTObjectChild(string name, Mesh mesh, GameObject parent, Material mat = null)
+    public GameObject SpawnCTObjectChild(string name, Mesh mesh, GameObject parent)
     {
         if (parent == null) parent = ctRootParent;
-        return SpawnCTObjectInternal(name, mesh, parent, mat, isChild: true);
+        return SpawnCTObjectInternal(name, mesh, parent, isChild: true);
     }
 
-    private GameObject SpawnCTObjectInternal(string name, Mesh mesh, GameObject parent, Material mat, bool isChild)
+    private GameObject SpawnCTObjectInternal(string name, Mesh mesh, GameObject parent, bool isChild)
     {
         if (parent == null) parent = ctRootParent;
 
@@ -71,8 +63,8 @@ public class CTObjectManager : MonoBehaviour
         obj.name = name;
 
 
-        // Apply mesh + material
-        ApplyMeshAndMaterial(obj, mesh, mat);
+        // Apply mesh + material based on obj name
+        ApplyMeshAndMaterial(obj, mesh);
 
         // Register in UI
         if (isChild){
@@ -116,13 +108,6 @@ public class CTObjectManager : MonoBehaviour
         obj.transform.localRotation = Quaternion.identity;
         obj.transform.localScale = Vector3.one;
 
-        // Ensure it has a renderer and material
-        MeshRenderer mr = obj.GetComponent<MeshRenderer>();
-        if (mr != null && mr.sharedMaterial == null && defaultMaterial != null)
-        {
-            mr.sharedMaterial = defaultMaterial;
-        }
-
         // Register for bookkeeping + UI
         RegisterCTObject(obj);
 
@@ -133,7 +118,7 @@ public class CTObjectManager : MonoBehaviour
     /// Adds MeshFilter + MeshRenderer to a child under CT components, then assigns mesh + material.
     /// Falls back to defaultMaterial if no material given.
     /// </summary>
-    private void ApplyMeshAndMaterial(GameObject obj, Mesh mesh, Material mat)
+    private void ApplyMeshAndMaterial(GameObject obj, Mesh mesh)
     {
         // Look for or create "RenderChild"
         Transform renderChild = obj.transform.Find("RenderChild");
@@ -152,16 +137,10 @@ public class CTObjectManager : MonoBehaviour
         MeshRenderer mr = renderChild.GetComponent<MeshRenderer>();
         if (mr == null) mr = renderChild.gameObject.AddComponent<MeshRenderer>();
 
-        // Use passed material or fallback
-        if (mat != null)
-            mr.sharedMaterial = mat;
-        else if (defaultMaterial != null)
-            mr.sharedMaterial = defaultMaterial;
-        else
-            Debug.LogWarning($"CTObjectManager: No material provided and no defaultMaterial assigned for {obj.name}");
-
-       
+        // Assign material based on name
+        MaterialManager.Instance.ApplyMaterial(obj, obj.name);
     }
+
 
     /// <summary>
     /// Applies/updates a MeshCollider using the RenderChild's Mesh.

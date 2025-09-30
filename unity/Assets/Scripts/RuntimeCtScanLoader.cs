@@ -9,22 +9,13 @@ public class RuntimeCtScanLoader : MonoBehaviour
     public string buildModelsFolder = "Build_CT_Models"; // folder for streaming assets beside .exe
     public string androidModelsFolder = "Android_CT_Models"; //folder for streaming assets for Quest builds
     public string componentsPrefabPath = "Prefab/CT Scan Components"; // must be in Resources folder
-    public string materialPath = "Materials/CT_Material_Opaque"; // must be in Resources folder
-    
 
-    private Material autoMaterial;
     private GameObject componentsPrefab;
     private GameObject sceneParent;
 
     void Start()
     {
         Debug.Log("🚀 RuntimeCtScanLoader starting...");
-
-        // Load references from Resources
-        autoMaterial = Resources.Load<Material>(materialPath);
-        Debug.Log(autoMaterial != null 
-            ? $"✅ Loaded material at Resources/{materialPath}" 
-            : $"❌ Could not find material at Resources/{materialPath}");
 
         componentsPrefab = Resources.Load<GameObject>(componentsPrefabPath);
         Debug.Log(componentsPrefab != null 
@@ -78,6 +69,8 @@ public class RuntimeCtScanLoader : MonoBehaviour
             return;
         }
 
+        
+
         // ✅ Find all meshes in the imported object
         MeshFilter[] meshFilters = imported.GetComponentsInChildren<MeshFilter>();
         if (meshFilters.Length == 0)
@@ -93,7 +86,8 @@ public class RuntimeCtScanLoader : MonoBehaviour
             if (mesh == null) continue;
 
             string objectName = $"{Path.GetFileNameWithoutExtension(filePath)}_{mf.name}";
-            CTObjectManager.Instance.SpawnCTObject(objectName, mesh, autoMaterial);
+            objectName = objectName.Replace("(Clone)", "").Replace("_default", ""); //Clean up name
+            CTObjectManager.Instance.SpawnCTObject(objectName, mesh);
 
             Debug.Log($"✅ Created runtime CT submesh: {objectName}");
         }
