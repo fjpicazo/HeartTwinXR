@@ -7,35 +7,21 @@ import xatlas
 from scipy.ndimage import gaussian_filter
 from totalsegmentator.python_api import totalsegmentator
 import shutil
+from trimesh import repair
 
 # ---------------------------
 # Run TotalSegmentator v2
 # ---------------------------
-# ---------------------------
-# Run TotalSegmentator v2
-# ---------------------------
 def run_totalsegmentator(ct_path, seg_output_dir, task="total", fast=False):
-    """
-    Runs TotalSegmentator v2 on the given CT scan.
-    Produces segmentation masks (one NIfTI per structure) in seg_output_dir.
-    Available tasks in v2 include: "total", "heart", "lung_vessels", etc.
-    """
-    # Clear the segmentation directory first
     if os.path.exists(seg_output_dir):
         shutil.rmtree(seg_output_dir)
     os.makedirs(seg_output_dir, exist_ok=True)
 
     print(f"🟢 Running TotalSegmentator v2 ({task}) on {ct_path} ...")
-
-    totalsegmentator(
-        ct_path,
-        seg_output_dir,
-        task=task,
-        fast=fast
-    )
-
+    totalsegmentator(ct_path, seg_output_dir, task=task, fast=fast)
     print("✅ TotalSegmentator v2 completed.")
     return seg_output_dir
+
 # ---------------------------
 # Load NIfTI
 # ---------------------------
@@ -44,64 +30,79 @@ def load_nifti(filepath):
     return img.get_fdata(), img.affine
 
 # ---------------------------
-# Save mesh to OBJ (with normals fixed)
+# Mesh cleaning helpers
 # ---------------------------
-
-import numpy as np
-import trimesh
-import xatlas
-
-def save_to_obj(verts, faces, output_path, orig_normals=None):
-    verts = np.asarray(verts, dtype=np.float32, order="C")
-    faces = np.asarray(faces, dtype=np.uint32, order="C")
-
-    mesh = trimesh.Trimesh(vertices=verts, faces=faces, process=False)
-    mesh.fix_normals()
-    normals = np.asarray(mesh.vertex_normals, dtype=np.float32, order="C")
-
-    # If marching_cubes gave us normals, prefer those
-    if orig_normals is not None:
-        normals = np.asarray(orig_normals, dtype=np.float32, order="C")
+def clean_and_orient(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
+    mesh.remove_degenerate_faces()
+    mesh.remove_duplicate_faces()
+    mesh.remove_unreferenced_vertices()
+    repair.fix_normals(mesh)
 
     try:
-        vmapping, new_indices, uvs = xatlas.parametrize(verts, faces, normals=normals)
+        vol = mesh.volume
+        if vol is not None and vol < 0:  # inward pointing
+            mesh.invert()
+    except Exception:
+        pass
+
+    return mesh
+
+def apply_affine_and_rewind(verts, faces, affine):
+    verts_h = np.c_[verts, np.ones((len(verts), 1), dtype=verts.dtype)]
+    verts_w = (affine @ verts_h.T).T[:, :3].astype(np.float32)
+
+    if np.linalg.det(affine[:3, :3]) < 0:
+        faces = faces[:, [0, 2, 1]]  # flip winding
+    return verts_w, faces
+
+# ---------------------------
+# Save mesh to OBJ (with UV unwrap + fixed normals)
+# ---------------------------
+def save_to_obj(verts, faces, output_path, affine=None):
+    if affine is not None:
+        verts, faces = apply_affine_and_rewind(verts, faces, affine)
+
+    # base mesh
+    base = trimesh.Trimesh(vertices=np.asarray(verts, np.float32),
+                           faces=np.asarray(faces, np.uint32),
+                           process=False)
+    base = clean_and_orient(base)
+
+    # try UV unwrap
+    try:
+        vmapping, new_indices, uvs = xatlas.parametrize(
+            base.vertices, base.faces, normals=base.vertex_normals
+        )
 
         if uvs.ndim == 2 and uvs.shape[1] == 2:
-            # New vertex set + faces + uvs directly
-            verts_new   = verts[vmapping]
-            faces_new   = new_indices
-            uvs_new     = uvs
-            normals_new = normals[vmapping]
-
+            verts_new = base.vertices[vmapping]
+            faces_new = new_indices
+            uvs_new   = uvs
         elif uvs.ndim == 3 and uvs.shape[1:] == (3, 2):
-            # Per-face-vertex UVs (older binding)
-            verts_new   = verts[new_indices.reshape(-1)]
-            faces_new   = np.arange(len(verts_new), dtype=np.uint32).reshape(-1, 3)
-            uvs_new     = uvs.reshape(-1, 2)
-            normals_new = normals[new_indices.reshape(-1)]
+            verts_new = base.vertices[new_indices.reshape(-1)]
+            faces_new = np.arange(len(verts_new), dtype=np.uint32).reshape(-1, 3)
+            uvs_new   = uvs.reshape(-1, 2)
         else:
             raise RuntimeError(f"Unexpected UV shape: {uvs.shape}")
 
-        # Normalize UVs to [0,1]
+        # normalize UVs
         uv_min = uvs_new.min(axis=0)
         uv_max = uvs_new.max(axis=0)
-        uvs_new = (uvs_new - uv_min) / np.maximum((uv_max - uv_min), 1e-8)
+        uvs_new = (uvs_new - uv_min) / np.maximum(uv_max - uv_min, 1e-8)
 
-        # Build mesh with proper normals + UVs
-        mesh = trimesh.Trimesh(vertices=verts_new,
-                               faces=faces_new,
-                               process=False,
-                               vertex_normals=normals_new)
-        mesh.visual = trimesh.visual.texture.TextureVisuals(uv=uvs_new)
+        final_mesh = trimesh.Trimesh(vertices=verts_new,
+                                     faces=faces_new,
+                                     process=False)
+        final_mesh = clean_and_orient(final_mesh)
+        final_mesh.visual = trimesh.visual.texture.TextureVisuals(uv=uvs_new)
 
     except Exception as e:
         print(f"⚠️ UV unwrap failed, exporting without UVs: {e}")
-        mesh.visual = None
-        mesh.fix_normals()
+        final_mesh = base
 
-    mesh.export(output_path, file_type="obj",
-                include_normals=True, include_texture=True)
-    print(f"💾 Saved mesh with {'UVs + ' if mesh.visual is not None else ''}normals: {output_path}")
+    final_mesh.export(output_path, file_type="obj",
+                      include_normals=True, include_texture=True)
+    print(f"💾 Saved mesh (normals {'+ UVs ' if final_mesh.visual else ''}ok): {output_path}")
 
 # ---------------------------
 # Main
@@ -110,10 +111,8 @@ def main(ct_path, output_dir):
     seg_dir = "scanToObjOutput/segmentationMask"
     os.makedirs(output_dir, exist_ok=True)
 
-    # Step 1: Run segmentation (default task="total")
     run_totalsegmentator(ct_path, seg_dir, task="heartchambers_highres", fast=False)
 
-    # Step 2: Process each segmentation mask
     for file in os.listdir(seg_dir):
         if not file.endswith(".nii.gz"):
             continue
@@ -131,17 +130,18 @@ def main(ct_path, output_dir):
         spacing = np.abs(np.diag(affine))[:3]
 
         try:
-            # Smoothed mesh (apply Gaussian blur before marching cubes)
             smoothed = gaussian_filter(binary_mask.astype(np.float32), sigma=1)
-            verts_smooth, faces_smooth, normals, values = measure.marching_cubes(
+            verts_smooth, faces_smooth, _, _ = measure.marching_cubes(
                 smoothed,
                 level=0.5,
-                spacing=spacing
+                spacing=spacing,
+                gradient_direction="descent"   # ensures outward normals
             )
             save_to_obj(
                 verts_smooth,
                 faces_smooth,
-                os.path.join(output_dir, f"{label_name}.obj")
+                os.path.join(output_dir, f"{label_name}.obj"),
+                affine=affine
             )
 
         except Exception as e:
@@ -154,7 +154,6 @@ def main(ct_path, output_dir):
 # Run example
 # ---------------------------
 if __name__ == "__main__":
-    # Replace with your CT scan path
     ct_path = "scanToObjOutput/input_scan.nii.gz"
     output_dir = "scanToObjOutput/meshes"
     main(ct_path, output_dir)

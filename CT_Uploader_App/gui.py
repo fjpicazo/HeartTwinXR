@@ -38,26 +38,25 @@ def get_export_folder(case_name: str) -> str:
 
 # ----------------- Actions -----------------
 def browse_file():
-    path = filedialog.askopenfilename(
-        title="Select NIfTI file",
-        filetypes=[("NIfTI files", "*.nii *.nii.gz")]
-    )
+    path = filedialog.askopenfilename(title="Select NIfTI file")
     if not path:
         return
 
-    # Compute output dir ../shared_output/<basename>
+    if not path.lower().endswith((".nii", ".nii.gz")):
+        messagebox.showerror("Error", "Please select a .nii or .nii.gz file.")
+        return
+
+    # Proceed with your pipeline
     base = os.path.basename(path)
     base_no_ext = base.replace(".nii.gz", "").replace(".nii", "")
     export_folder = get_export_folder(base_no_ext)
     os.makedirs(export_folder, exist_ok=True)
-    
-    # Create a file path for the classifier output
+
     classifier_output_path = os.path.join(export_folder, "classifier_results.txt")
 
-    # Kick off background work
     run_in_background(
-        nifti_path=path, 
-        export_folder=export_folder, 
+        nifti_path=path,
+        export_folder=export_folder,
         classifier_output_path=classifier_output_path
     )
 
