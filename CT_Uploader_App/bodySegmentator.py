@@ -62,13 +62,19 @@ def save_to_obj(verts, faces, output_path, affine=None):
     if affine is not None:
         verts, faces = apply_affine_and_rewind(verts, faces, affine)
 
-    # base mesh
+    # Build base mesh (keep coordinates as-is)
     base = trimesh.Trimesh(vertices=np.asarray(verts, np.float32),
                            faces=np.asarray(faces, np.uint32),
                            process=False)
     base = clean_and_orient(base)
 
-    # try UV unwrap
+    # ✅ Ensure normals are computed
+    repair.fix_normals(base)     # consistent winding, outward
+    _ = base.vertex_normals      # force calculation of per-vertex normals
+
+    final_mesh = base
+
+    # Try UV unwrap
     try:
         vmapping, new_indices, uvs = xatlas.parametrize(
             base.vertices, base.faces, normals=base.vertex_normals
@@ -78,14 +84,10 @@ def save_to_obj(verts, faces, output_path, affine=None):
             verts_new = base.vertices[vmapping]
             faces_new = new_indices
             uvs_new   = uvs
-        elif uvs.ndim == 3 and uvs.shape[1:] == (3, 2):
-            verts_new = base.vertices[new_indices.reshape(-1)]
-            faces_new = np.arange(len(verts_new), dtype=np.uint32).reshape(-1, 3)
-            uvs_new   = uvs.reshape(-1, 2)
         else:
             raise RuntimeError(f"Unexpected UV shape: {uvs.shape}")
 
-        # normalize UVs
+        # Normalize UVs [0,1]
         uv_min = uvs_new.min(axis=0)
         uv_max = uvs_new.max(axis=0)
         uvs_new = (uvs_new - uv_min) / np.maximum(uv_max - uv_min, 1e-8)
@@ -93,16 +95,17 @@ def save_to_obj(verts, faces, output_path, affine=None):
         final_mesh = trimesh.Trimesh(vertices=verts_new,
                                      faces=faces_new,
                                      process=False)
-        final_mesh = clean_and_orient(final_mesh)
+        repair.fix_normals(final_mesh)
+        _ = final_mesh.vertex_normals  # compute normals
         final_mesh.visual = trimesh.visual.texture.TextureVisuals(uv=uvs_new)
 
     except Exception as e:
         print(f"⚠️ UV unwrap failed, exporting without UVs: {e}")
-        final_mesh = base
 
+    # ✅ Export with normals + UVs if available
     final_mesh.export(output_path, file_type="obj",
                       include_normals=True, include_texture=True)
-    print(f"💾 Saved mesh (normals {'+ UVs ' if final_mesh.visual else ''}ok): {output_path}")
+    print(f"💾 Saved mesh with normals{' + UVs' if final_mesh.visual else ''}: {output_path}")
 
 # ---------------------------
 # Main
