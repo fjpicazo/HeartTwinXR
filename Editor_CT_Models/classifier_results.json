@@ -1,0 +1,11 @@
+{
+  "predicted": "ASD",
+  "confidences": {
+    "ASD": 0.6584932208061218,
+    "VSD": 0.34150680899620056
+  },
+  "labels": [
+    "ASD",
+    "VSD"
+  ]
+}
