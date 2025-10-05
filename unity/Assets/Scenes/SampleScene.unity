@@ -321,7 +321,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2209942378811081187, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0
+      value: 201
       objectReference: {fileID: 0}
     - target: {fileID: 2209942378811081187, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
       propertyPath: m_LocalPosition.y
@@ -723,7 +723,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2209942378811081187, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0
+      value: 201
       objectReference: {fileID: 0}
     - target: {fileID: 2209942378811081187, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
       propertyPath: m_LocalPosition.y
@@ -2013,7 +2013,7 @@ MonoBehaviour:
   markerSize: 0.05
   markerColor: {r: 0, g: 0, b: 0, a: 1}
   slicerHistory: {fileID: 1662209060}
-  ctObjectManager: {fileID: 1567199476}
+  ctObjectManager: {fileID: 0}
   opacityUIManager: {fileID: 887961726}
 --- !u!1 &465565008
 GameObject:
@@ -2501,7 +2501,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   uploadedLibrary: {fileID: 0}
-  preloadedLibrary: {fileID: 0}
+  preloadedLibrary: {fileID: 11400000, guid: 08ce88afe70f72645bd9e3924224f3de, type: 2}
   highResLibrary: {fileID: 0}
   organButtonPrefab: {fileID: 1040417755150130099, guid: a155629c48bc4d040b7ae66eba94c2a0, type: 3}
   dynamicContentContainer: {fileID: 1551941081}
@@ -4515,7 +4515,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2209942378811081187, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0
+      value: 201
       objectReference: {fileID: 0}
     - target: {fileID: 2209942378811081187, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
       propertyPath: m_LocalPosition.y
@@ -5246,7 +5246,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 0, y: -0}
-  m_SizeDelta: {x: 10, y: 55}
+  m_SizeDelta: {x: 0, y: 55}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &955370213
 MonoBehaviour:
@@ -5888,7 +5888,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2209942378811081187, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0
+      value: 201
       objectReference: {fileID: 0}
     - target: {fileID: 2209942378811081187, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
       propertyPath: m_LocalPosition.y
@@ -6022,13 +6022,14 @@ MonoBehaviour:
   m_GameObject: {fileID: 1125676619}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e511b3348d8a86740b1bf249e26a557a, type: 3}
+  m_Script: {fileID: 11500000, guid: cbb4c5eca7572754c87ebf698f483792, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
   editorModelsFolder: Editor_CT_Models
   buildModelsFolder: Build_CT_Models
   androidModelsFolder: Android_CT_Models
   componentsPrefabPath: Prefab/CT Scan Components
+  materialPath: Materials/CT_Material_Opaque
 --- !u!1 &1136667637
 GameObject:
   m_ObjectHideFlags: 0
@@ -7310,7 +7311,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2209942378811081187, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0
+      value: 201
       objectReference: {fileID: 0}
     - target: {fileID: 2209942378811081187, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
       propertyPath: m_LocalPosition.y
@@ -7624,12 +7625,13 @@ MonoBehaviour:
   m_GameObject: {fileID: 1567199474}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: baddc08ed204bad418b470c08eb3ebb1, type: 3}
+  m_Script: {fileID: 11500000, guid: 11ae388b63dc9174a927a2db0ecc1a40, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
   ctObjectBasePrefab: {fileID: 3790931945934835245, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
   opacityUIManager: {fileID: 887961726}
   ctRootParent: {fileID: 925166087}
+  defaultMaterial: {fileID: -3033667219593020291, guid: bda31df83566f4feb93602accf485271, type: 3}
 --- !u!1001 &1632149904
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -8460,7 +8462,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2209942378811081187, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0
+      value: 201
       objectReference: {fileID: 0}
     - target: {fileID: 2209942378811081187, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
       propertyPath: m_LocalPosition.y
@@ -8914,7 +8916,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2209942378811081187, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0
+      value: 201
       objectReference: {fileID: 0}
     - target: {fileID: 2209942378811081187, guid: 3495771faaca2324882eac0b3b7d3a78, type: 3}
       propertyPath: m_LocalPosition.y
