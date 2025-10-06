@@ -125,10 +125,11 @@ public class CTObjectManager : MonoBehaviour
         MeshRenderer mr = renderChild.GetComponent<MeshRenderer>();
         if (mr == null) mr = renderChild.gameObject.AddComponent<MeshRenderer>();
 
+        // Apply material by parameter, else by name lookup, else default
         if (mat != null)
-            mr.sharedMaterial = mat;
-        else if (defaultMaterial != null)
-            mr.sharedMaterial = defaultMaterial;
+            MaterialManager.Instance.ApplyMaterial(obj, mat);
+        else
+            MaterialManager.Instance.ApplyMaterial(obj, obj.name);
     }
 
     private void ApplyMeshCollider(GameObject obj)
