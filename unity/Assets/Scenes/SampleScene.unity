@@ -5377,7 +5377,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 0, y: -0}
-  m_SizeDelta: {x: 0, y: 55}
+  m_SizeDelta: {x: 10, y: 55}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &955370213
 MonoBehaviour:
@@ -7788,6 +7788,7 @@ MonoBehaviour:
   opacityUIManager: {fileID: 887961726}
   ctRootParent: {fileID: 925166087}
   defaultMaterial: {fileID: 2100000, guid: f9249cae48fa4b44f9aff796c374e180, type: 2}
+  heartBeatController: {fileID: 1643377113}
 --- !u!1001 &1632149904
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -7999,7 +8000,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &1643377112
 Transform:
   m_ObjectHideFlags: 0
@@ -8031,13 +8032,6 @@ MonoBehaviour:
   atriaScale: 0.04
   ventricleScale: 0.08
   arteryScale: 0.03
-  atriumLeft: {fileID: 186230916}
-  atriumRight: {fileID: 1393523809}
-  ventricleLeft: {fileID: 1984649002}
-  ventricleRight: {fileID: 1934607579}
-  myocardium: {fileID: 496021815}
-  aorta: {fileID: 1535856568}
-  pulmonaryArtery: {fileID: 1852876815}
 --- !u!1 &1662209058
 GameObject:
   m_ObjectHideFlags: 0
