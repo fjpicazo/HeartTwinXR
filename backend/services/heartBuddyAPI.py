@@ -7,13 +7,13 @@ from dotenv import load_dotenv
 # Setup
 # --------------------
 load_dotenv()
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-if not GEMINI_API_KEY:
-    raise RuntimeError("GEMINI_API_KEY not set")
-genai.configure(api_key=GEMINI_API_KEY)
+GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
+if not GOOGLE_API_KEY:
+    raise RuntimeError("GOOGLE_API_KEY not set")
+genai.configure(api_key=GOOGLE_API_KEY)
 
 model = genai.GenerativeModel(
-    model_name="gemini-1.5-pro",
+    model_name="gemini-2.5-pro",
     system_instruction=(
         "You are Heart Buddy, an AI expert in heart anatomy and congenital defects. "
         "Explain concepts clearly for use in medical education and VR simulation."
