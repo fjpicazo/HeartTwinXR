@@ -24,18 +24,23 @@ public class CTObjectManager : MonoBehaviour
             Instance = this;
         else
             Destroy(gameObject);
+            
+
+
+        // registers any default children of the ctRootParent
+        foreach (Transform child in ctRootParent.transform)
+            {
+                RegisterCTObject(child.gameObject);
+
+                MeshRenderer mr = child.GetComponent<MeshRenderer>();
+                if (mr != null && mr.sharedMaterial == null && defaultMaterial != null)
+                    mr.sharedMaterial = defaultMaterial;
+            }
     }
 
     void Start()
     {
-        foreach (Transform child in ctRootParent.transform)
-        {
-            RegisterCTObject(child.gameObject);
-
-            MeshRenderer mr = child.GetComponent<MeshRenderer>();
-            if (mr != null && mr.sharedMaterial == null && defaultMaterial != null)
-                mr.sharedMaterial = defaultMaterial;
-        }
+        
     }
 
     // -------------------------------------------------------------------
