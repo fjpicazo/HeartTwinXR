@@ -10,12 +10,39 @@ public class HeartBeatController : MonoBehaviour
     public float ventricleScale = 0.08f;
     public float arteryScale = 0.03f;
 
-    // Public API — call from CTObjectManager for any new/loaded object
+    [Header("Animation Controls")]
+    public bool animationsEnabled = true; // ✅ Toggle for all animations
+    public KeyCode toggleKey = KeyCode.H; // Optional hotkey to toggle (H = Heartbeat)
+
+    void Update()
+    {
+        // Optional keyboard toggle (press H)
+        if (Input.GetKeyDown(toggleKey))
+        {
+            ToggleAnimations();
+        }
+    }
+
+    // ✅ Public API — can be linked to a UI Button (OnClick)
+    public void ToggleAnimations()
+    {
+        animationsEnabled = !animationsEnabled;
+
+        // Update all HeartBeatParts in the scene
+        var parts = FindObjectsOfType<HeartBeatPart>();
+        foreach (var part in parts)
+        {
+            part.enabled = animationsEnabled;
+        }
+
+        Debug.Log($"💓 Heartbeat animations {(animationsEnabled ? "ENABLED" : "DISABLED")}");
+    }
+
+    // ✅ Public API — called from CTObjectManager for any new/loaded object
     public void AttachOrConfigure(GameObject obj)
     {
         if (obj == null) return;
 
-        // Decide animation type by name
         var (type, intensity, offset) = GuessAnimForName(obj.name);
 
         if (type == HeartBeatPart.AnimType.None)
@@ -25,9 +52,10 @@ public class HeartBeatController : MonoBehaviour
         if (part == null) part = obj.AddComponent<HeartBeatPart>();
 
         part.Initialize(type, bpm, intensity, offset, recacheCenter: true);
+        part.enabled = animationsEnabled; // respect toggle
     }
 
-    // Public API — call when a child is spawned from a parent that already animates
+    // ✅ Called when a child is spawned from an animated parent
     public void AttachChildWithInheritance(GameObject child, GameObject parent)
     {
         if (child == null) return;
@@ -35,7 +63,6 @@ public class HeartBeatController : MonoBehaviour
         var childPart = child.GetComponent<HeartBeatPart>();
         if (childPart == null) childPart = child.AddComponent<HeartBeatPart>();
 
-        // If parent has a script, copy from it; else fall back to name-based guess for child
         var parentPart = parent != null ? parent.GetComponent<HeartBeatPart>() : null;
         if (parentPart != null)
         {
@@ -47,9 +74,11 @@ public class HeartBeatController : MonoBehaviour
             if (type == HeartBeatPart.AnimType.None) return;
             childPart.Initialize(type, bpm, intensity, offset, recacheCenter: true);
         }
+
+        childPart.enabled = animationsEnabled; // respect toggle
     }
 
-    // Simple name → type/intensity/offset resolver
+    // 🔍 Helper: decide animation parameters based on name
     private (HeartBeatPart.AnimType type, float intensity, float offset) GuessAnimForName(string objName)
     {
         string n = (objName ?? "").ToLower();
