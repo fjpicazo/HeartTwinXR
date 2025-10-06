@@ -93,9 +93,9 @@ public class CTObjectManager : MonoBehaviour
         if (!string.IsNullOrEmpty(name))
             obj.name = name;
 
-        obj.transform.localPosition = Vector3.zero;
-        obj.transform.localRotation = Quaternion.identity;
-        obj.transform.localScale = Vector3.one;
+        //obj.transform.localPosition = Vector3.zero;
+        //obj.transform.localRotation = Quaternion.identity;
+        //obj.transform.localScale = Vector3.one;
 
         MeshRenderer mr = obj.GetComponent<MeshRenderer>();
         if (mr != null && mr.sharedMaterial == null && defaultMaterial != null)
