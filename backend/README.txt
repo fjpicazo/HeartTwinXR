@@ -39,3 +39,12 @@ backend/
 ├─ .env                               # Environment variables (not committed)
 ├─ app.py                             # App entry
 └─ README.md                          # Project overview & usage
+
+---------------------------------
+🧭 UV Mapping Integration (Aorta)
+---------------------------------
+
+- Offline UV transfer now runs inside `MedicalImagingPipeline.generate_mesh_from_segmentation` after Taubin smoothing and before export. The code maps patient-specific aorta meshes to the canonical `uvAorta.obj` template bundled with the repo (or the path supplied via `AORTA_TEMPLATE_PATH`).
+- Transfer flow: align patient ↔ template using PCA (rigid + optional scale), project vertices to the template surface (rtree/ckdtree when available, otherwise a pure NumPy fallback), barycentrically copy UV0, and fall back to cylindrical unwrap for outliers. Parameters (normal retry bias, max projection error, padding, etc.) are logged once per pipeline instance for reproducibility.
+- Fallback vertices receive Laplacian relaxation constrained to their neighbours to avoid abrupt texel jumps, and final UVs are clamped to `[0−ε, 1+ε]` for mip-safe padding. OBJ and GLB exports share the same UV0.
+- Extend/tune by passing custom `UVTransferSettings` or template path overrides into `MedicalImagingPipeline`. Adding new organs only requires populating `_uv_template_paths` and optionally tweaking settings per organ.

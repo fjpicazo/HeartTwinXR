@@ -4,17 +4,60 @@ from pathlib import Path
 import subprocess
 import tempfile
 import logging
-from typing import Optional, Tuple, List
+from typing import Optional, Tuple, List, Dict
 import trimesh
 import os
+import time
+
+from uv_mapping import (
+    UVTransferSettings,
+    cylindrical_uv,
+    ensure_texture_visual,
+    load_template,
+    log_settings,
+    transfer_uvs,
+)
 
 logger = logging.getLogger(__name__)
+
+_AORTA_TEMPLATE_ENV = os.getenv("AORTA_TEMPLATE_PATH")
+if _AORTA_TEMPLATE_ENV:
+    _DEFAULT_AORTA_TEMPLATE = Path(_AORTA_TEMPLATE_ENV)
+else:
+    _DEFAULT_AORTA_TEMPLATE = (
+        Path(__file__).resolve().parents[2]
+        / "unity"
+        / "Assets"
+        / "CT_Model_UVs"
+        / "uvAorta.obj"
+    )
+
+DEFAULT_TEMPLATE_PATHS: Dict[str, Path] = {
+    "aorta": _DEFAULT_AORTA_TEMPLATE
+}
 
 class MedicalImagingPipeline:
     """Enhanced pipeline for processing medical imaging files with TotalSegmentator and Taubin smoothing"""
     
-    def __init__(self, temp_dir: Optional[Path] = None):
+    def __init__(
+        self,
+        temp_dir: Optional[Path] = None,
+        uv_template_paths: Optional[Dict[str, Path]] = None,
+        uv_settings: Optional[UVTransferSettings] = None,
+    ):
         self.temp_dir = temp_dir or Path(tempfile.gettempdir())
+        self.uv_settings = uv_settings or UVTransferSettings()
+        log_settings(self.uv_settings, logger)
+        template_paths = DEFAULT_TEMPLATE_PATHS.copy()
+        if uv_template_paths:
+            template_paths.update({k.lower(): Path(v) for k, v in uv_template_paths.items()})
+        self._uv_template_paths: Dict[str, Path] = template_paths
+        self._uv_template_cache: Dict[str, trimesh.Trimesh] = {}
+        for organ, path in self._uv_template_paths.items():
+            if path.exists():
+                logger.info("UV template configured for %s: %s", organ, path)
+            else:
+                logger.warning("UV template for %s missing at %s", organ, path)
         
     def validate_nii_file(self, file_path: Path) -> bool:
         """Validate that the NII file is readable"""
@@ -327,13 +370,13 @@ class MedicalImagingPipeline:
             if apply_smoothing:
                 mesh = self.apply_taubin_smoothing(mesh, iterations=smoothing_iterations)
                 logger.info(f"Smoothed mesh: {len(mesh.vertices)} vertices, {len(mesh.faces)} faces")
-            
+
+            mesh = self._apply_uv_transfer(mesh, organ)
+
             # Create output directory if it doesn't exist
             output_path.parent.mkdir(parents=True, exist_ok=True)
             
-            # Export as OBJ
-            mesh.export(str(output_path))
-            logger.info(f"Mesh exported to: {output_path}")
+            self._export_mesh(mesh, output_path)
             
             # Log mesh statistics
             self._log_mesh_statistics(mesh)
@@ -351,13 +394,13 @@ class MedicalImagingPipeline:
         try:
             # Create a simple sphere mesh
             sphere = trimesh.creation.icosphere(subdivisions=2, radius=10.0)
+            uv_coords = cylindrical_uv(sphere.vertices, padding=self.uv_settings.fallback_padding)
+            sphere = ensure_texture_visual(sphere, uv_coords)
             
             # Create output directory if it doesn't exist
             output_path.parent.mkdir(parents=True, exist_ok=True)
             
-            # Export as OBJ
-            sphere.export(str(output_path))
-            logger.info(f"Fallback sphere mesh exported to: {output_path}")
+            self._export_mesh(sphere, output_path)
             
             return True
             
@@ -440,6 +483,59 @@ class MedicalImagingPipeline:
             logger.info(f"  Bounds: {mesh.bounds}")
         except Exception as e:
             logger.warning(f"Could not compute mesh statistics: {e}")
+
+    def _export_mesh(self, mesh: trimesh.Trimesh, output_path: Path) -> None:
+        mesh.export(str(output_path))
+        logger.info(f"Mesh exported to: {output_path}")
+        try:
+            glb_path = output_path.with_suffix(".glb")
+            mesh.export(str(glb_path))
+            logger.info(f"Mesh also exported to: {glb_path}")
+        except Exception as ex:
+            logger.warning(f"Failed to export GLB: {ex}")
+
+    def _get_uv_template(self, organ: str) -> Optional[trimesh.Trimesh]:
+        organ_key = organ.lower()
+        path = self._uv_template_paths.get(organ_key)
+        if path is None:
+            return None
+        if organ_key in self._uv_template_cache:
+            return self._uv_template_cache[organ_key]
+        try:
+            template_mesh = load_template(path)
+            self._uv_template_cache[organ_key] = template_mesh
+            logger.info(
+                "Loaded UV template '%s': %s (%d verts, %d faces)",
+                organ_key,
+                path,
+                len(template_mesh.vertices),
+                len(template_mesh.faces),
+            )
+            return template_mesh
+        except Exception as exc:
+            logger.error("Failed to load UV template for %s from %s: %s", organ_key, path, exc)
+            return None
+
+    def _apply_uv_transfer(self, mesh: trimesh.Trimesh, organ: str) -> trimesh.Trimesh:
+        organ_key = organ.lower()
+        if organ_key != "aorta":
+            return mesh
+
+        template = self._get_uv_template(organ_key)
+        if template is None:
+            logger.warning("No UV template available for %s; skipping UV transfer", organ_key)
+            return mesh
+
+        start_ts = time.perf_counter()
+        try:
+            uv_coords = transfer_uvs(template, mesh, settings=self.uv_settings, logger=logger)
+            mesh_with_uv = ensure_texture_visual(mesh, uv_coords)
+            elapsed = time.perf_counter() - start_ts
+            logger.info("UV transfer for %s completed in %.2fs", organ_key, elapsed)
+            return mesh_with_uv
+        except Exception as exc:
+            logger.error("UV transfer failed for %s: %s", organ_key, exc)
+            return mesh
     
     def process_multiple_organs(self, input_file: Path, output_dir: Path, 
                               organs: List[str] = None, apply_smoothing: bool = True) -> Tuple[bool, str]:
