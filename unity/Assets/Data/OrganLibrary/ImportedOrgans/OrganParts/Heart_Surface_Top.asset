@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: Heart_Surface_Top
   m_EditorClassIdentifier: 
   organPartName: Heart_Surface_Top
-  organPartPrefab: {fileID: 7088761250597346563, guid: bb36e717b0438c948831e1781b7e0141, type: 3}
+  organPartPrefab: {fileID: 1646760748057832348, guid: f7434a7515f2379439af2150cbddea18, type: 3}
   description: 

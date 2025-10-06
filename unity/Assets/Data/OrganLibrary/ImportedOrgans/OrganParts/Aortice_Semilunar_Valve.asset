@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: Aortice_Semilunar_Valve
   m_EditorClassIdentifier: 
   organPartName: Aortice_Semilunar_Valve
-  organPartPrefab: {fileID: 3478045769299780535, guid: 5a0d6234b6331a143a082ad94edf5360, type: 3}
+  organPartPrefab: {fileID: 1350264246560475056, guid: 3def03dbc4625cd4eadf13575a4cd931, type: 3}
   description: 

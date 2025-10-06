@@ -12,7 +12,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e5006017f5f897c438e311951022cc70, type: 3}
   m_Name: HeartWithValves
   m_EditorClassIdentifier: 
-  organName: 
+  organName: Heart With Valves
   icon: {fileID: 0}
-  description: 
-  parts: []
+  description: Heart with the 3 main valves
+  parts:
+  - {fileID: 11400000, guid: 300f13e9a1737a34b853017e9c73016d, type: 2}
+  - {fileID: 11400000, guid: 881ee4f4f2cbc4b49b2b9a52b4a88de2, type: 2}
+  - {fileID: 11400000, guid: 601f1579466c511479e0a9c2a6ad41be, type: 2}
+  - {fileID: 11400000, guid: a579b5e6999e55743ba8b10b19da6b5e, type: 2}
+  - {fileID: 11400000, guid: 5a8657d73e29fde47b9a4c4034252931, type: 2}
+  - {fileID: 11400000, guid: 0f634ca4f3339c246aee9988ace06140, type: 2}
+  - {fileID: 11400000, guid: 7ffdcda033f253548b78168be5bb9c75, type: 2}
+  - {fileID: 11400000, guid: 2e90b7a13cb9da848b42e495b397914f, type: 2}

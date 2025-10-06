@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: Heart_Exteror_Veins_2
   m_EditorClassIdentifier: 
   organPartName: Heart_Exteror_Veins_2
-  organPartPrefab: {fileID: 3208132068517648093, guid: 1c48df135fa186f45af5921d4fed5624, type: 3}
+  organPartPrefab: {fileID: 6116708730651164531, guid: a9dfc79a919a579458244abee1254bba, type: 3}
   description: 

@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: Tricuspid_Valve
   m_EditorClassIdentifier: 
   organPartName: Tricuspid_Valve
-  organPartPrefab: {fileID: 2711427146742929103, guid: fa28da629ea74064a9da89c5f25b6768, type: 3}
+  organPartPrefab: {fileID: 3014244531137578057, guid: 420fb71665a03084da37d809a4f2fbf0, type: 3}
   description: 

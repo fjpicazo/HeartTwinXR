@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: Mitral_Valve
   m_EditorClassIdentifier: 
   organPartName: Mitral_Valve
-  organPartPrefab: {fileID: 6113720323514698957, guid: 660949e004eb7dd4cac3b60cf4009100, type: 3}
+  organPartPrefab: {fileID: 5280256453573641661, guid: 93bcb9728edb6b3448862d9f0be977dc, type: 3}
   description: 
