@@ -7987,7 +7987,7 @@ MonoBehaviour:
   opacityUIManager: {fileID: 887961726}
   ctRootParent: {fileID: 925166087}
   defaultMaterial: {fileID: 2100000, guid: f9249cae48fa4b44f9aff796c374e180, type: 2}
-  heartBeatController: {fileID: 0}
+  heartBeatController: {fileID: 1643377113}
 --- !u!1001 &1632149904
 PrefabInstance:
   m_ObjectHideFlags: 0
