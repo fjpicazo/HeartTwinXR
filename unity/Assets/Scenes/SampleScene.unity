@@ -2782,9 +2782,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   apiUrl: http://localhost:5000
   geminiApiKey: AIzaSyCR1poNLmLzVDhEvcaCrXV_Kl6VitSKV-8
-  pythonExeEditor: D:\My Stuff\Coding\Senior-Design-Project\backend\heartBuddyFlaskAPI\dist\HeartBuddyAPI.exe
-  flaskAppPathEditor: D:\My Stuff\Coding\Senior-Design-Project\backend\heartBuddyFlaskAPI
-  flaskExeBuild: D:\My Stuff\Coding\Senior-Design-Project\backend\heartBuddyFlaskAPI\dist\HeartBuddyAPI.exe
+  pythonExeEditor: D:\My Stuff\Coding\z_EdTech_2025_AI_Heart_Defects\backend\services\dist\HeartBuddyAPI.exe
+  flaskAppPathEditor: D:\My Stuff\Coding\z_EdTech_2025_AI_Heart_Defects\backend\services\dist\HeartBuddyAPI.exe
+  flaskExeBuild: D:\My Stuff\Coding\z_EdTech_2025_AI_Heart_Defects\backend\services\dist\HeartBuddyAPI.exe
 --- !u!1 &652245550
 GameObject:
   m_ObjectHideFlags: 0
@@ -5308,7 +5308,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 0, y: -0}
-  m_SizeDelta: {x: 0, y: 55}
+  m_SizeDelta: {x: 10, y: 55}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &955370213
 MonoBehaviour:
