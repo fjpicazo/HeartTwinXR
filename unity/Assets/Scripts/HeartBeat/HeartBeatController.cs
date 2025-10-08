@@ -14,6 +14,20 @@ public class HeartBeatController : MonoBehaviour
     public bool animationsEnabled = true; // ✅ Toggle for all animations
     public KeyCode toggleKey = KeyCode.H; // Optional hotkey to toggle (H = Heartbeat)
 
+    public static HeartBeatController Instance { get; private set; }
+
+    private void Awake()
+    {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(this.gameObject);
+            return;
+        }
+        Instance = this;
+        DontDestroyOnLoad(this.gameObject);
+    }
+
+
     void Update()
     {
         // Optional keyboard toggle (press H)

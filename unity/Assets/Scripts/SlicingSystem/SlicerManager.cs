@@ -92,15 +92,42 @@ public class SlicerManager : MonoBehaviour
         }
     }
 
+    // Perform raycast and handle slicing logic
     private void CheckSlice(Ray ray, float distance = 100f)
     {
         if (Physics.Raycast(ray, out RaycastHit hit, distance))
-        {
+        {   
+            // Check if the hit object is sliceable
             if (hit.collider.CompareTag("Sliceable"))
-            {
-                HandleSliceClick(hit.point, hit.collider.gameObject);
+            {   
+                // Check if slicing is allowed based on if animations are enabled
+                if (CanSlice(hit.collider.gameObject))
+                {
+                    HandleSliceClick(hit.point, hit.collider.gameObject);
+                    return;
+                }
             }
+
+
         }
+    }
+
+    // Call this before executing the slice
+    // Returns true if slicing is allowed
+    private bool CanSlice(GameObject target)
+    {
+        var heartbeat = target.GetComponentInParent<HeartBeatPart>();
+
+        // If no heartbeat component, or if animations are disabled, allow slicing
+        // If heartbeat exists and animations are enabled, block slicing
+        if (heartbeat == null)
+            return true;
+        else if (heartbeat != null && HeartBeatController.Instance != null && HeartBeatController.Instance.animationsEnabled)
+        {
+            Debug.LogWarning($"⛔ Slice blocked — '{heartbeat.gameObject.name}' is currently animated.");
+            return false;
+        }
+        return true;
     }
 
     void HandleSliceClick(Vector3 hitPoint, GameObject hitObject)
