@@ -13,6 +13,7 @@ if __name__ == "__main__":
 # Imports from your project
 from bodySegmentator import main as segment_to_objs
 from AIClassifier.AIClassifier import run_ai_classifier
+from HealthyVsSickClassifier.HealthyVsSickClassifier import main as run_healthy_vs_sick_classifier 
 
 APP_TITLE = "CT Uploader App"
 
@@ -25,12 +26,6 @@ def get_repo_root() -> str:
 def get_exe_path() -> str:
     """Unity exe path"""
     return os.path.abspath(os.path.join(get_repo_root(), "CT_Project", "My project.exe"))
-
-def get_api_exe_path() -> str:
-    """HeartBuddy API exe path"""
-    return os.path.abspath(os.path.join(
-        get_repo_root(), "backend", "services", "dist", "HeartBuddyApi.exe"
-    ))
 
 def get_export_folder(case_name: str) -> str:
     """Where to write OBJ meshes + classifier output"""
@@ -67,9 +62,15 @@ def run_in_background(nifti_path: str, export_folder: str, classifier_output_pat
 
     def worker():
         try:
+            detected_diseases = []
             # Run classifier + segmentation
-            detected_diseases = run_ai_classifier(nifti_path, classifier_output_path)
+            healthy_vs_sick_result = run_healthy_vs_sick_classifier(nifti_path)
+            if(healthy_vs_sick_result.startswith("💚 Healthy")):
+                detected_diseases = healthy_vs_sick_result
+            else:
+                detected_diseases = run_ai_classifier(nifti_path, classifier_output_path)
             exported = segment_to_objs(nifti_path, export_folder)
+
             
             # Post result back to UI thread
             root.after(0, on_success, exported, export_folder, detected_diseases)
@@ -95,35 +96,21 @@ def on_done():
     browse_btn.config(state="normal")
 
 def launch_project():
-    """Launch API first, then Unity (minimal change)."""
-    api_path = get_api_exe_path()
+    """Launch Unity """
     unity_path = get_exe_path()
 
     missing = []
-    if not os.path.exists(api_path):
-        missing.append(f"API exe not found:\n{api_path}")
     if not os.path.exists(unity_path):
         missing.append(f"Unity exe not found:\n{unity_path}")
     if missing:
         messagebox.showerror("Error", "\n\n".join(missing))
         return
 
-    api_ok = True
-    try:
-        subprocess.Popen([api_path], cwd=os.path.dirname(api_path))
-    except Exception as e:
-        api_ok = False
-        messagebox.showerror("Error", f"Failed to launch HeartBuddy API:\n{e}")
-
     # small delay so API can bind its port
     time.sleep(1.5)
 
     try:
         subprocess.Popen([unity_path], cwd=os.path.dirname(unity_path))  # Unity likes its working dir
-        if api_ok:
-            messagebox.showinfo("Launching", "Started HeartBuddy API and Unity project.")
-        else:
-            messagebox.showwarning("Launching (API issue)", "Unity started, but the API failed to launch.")
     except Exception as e:
         messagebox.showerror("Error", f"Failed to launch project:\n{e}")
 
