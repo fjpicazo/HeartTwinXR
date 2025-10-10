@@ -1,86 +1,83 @@
-import os
-import threading
-import tkinter as tk
+import os, threading, tkinter as tk
 from tkinter import filedialog, messagebox
-import multiprocessing
-import subprocess
-import time
+import multiprocessing, subprocess, time
 
-# 🔹 Required for PyInstaller multiprocess compatibility on Windows
 if __name__ == "__main__":
     multiprocessing.freeze_support()
 
 APP_TITLE = "CT Uploader App"
 
-# ----------------- Paths -----------------
-def get_repo_root() -> str:
-    """Repo root = 1 level above CT_Uploader_App folder."""
-    here = os.path.dirname(os.path.abspath(__file__))  # e.g., .../CT_Uploader_App
+# --------------------------------------------------------------
+#  Path helpers
+# --------------------------------------------------------------
+def get_repo_root():
+    here = os.path.dirname(os.path.abspath(__file__))
     return os.path.abspath(os.path.join(here, ".."))
 
+def get_exe_path():
+    return os.path.join(get_repo_root(), "CT_Project", "My project.exe")
 
-def get_exe_path() -> str:
-    """Unity .exe build path."""
-    return os.path.abspath(os.path.join(get_repo_root(), "CT_Project", "My project.exe"))
-
-
-def get_export_folder(case_name: str) -> str:
-    """Where to write OBJ meshes + classifier output."""
-    return os.path.abspath(os.path.join(get_repo_root(), "CT_Project", "Build_CT_Models", case_name))
+def get_export_folder(case_name):
+    return os.path.join(get_repo_root(), "CT_Project", "Build_CT_Models", case_name)
 
 
-# ----------------- Actions -----------------
+# --------------------------------------------------------------
+#  Main actions
+# --------------------------------------------------------------
 def browse_file():
-    """Opens file dialog and starts processing thread."""
     path = filedialog.askopenfilename(title="Select NIfTI file")
     if not path:
         return
-
     if not path.lower().endswith((".nii", ".nii.gz")):
         messagebox.showerror("Error", "Please select a .nii or .nii.gz file.")
         return
 
-    base = os.path.basename(path)
-    base_no_ext = base.replace(".nii.gz", "").replace(".nii", "")
-    export_folder = get_export_folder(base_no_ext)
-    os.makedirs(export_folder, exist_ok=True)
+    name = os.path.splitext(os.path.basename(path))[0].replace(".nii","")
+    export = get_export_folder(name)
+    os.makedirs(export, exist_ok=True)
+    out_txt = os.path.join(export, "classifier_results.txt")
 
-    classifier_output_path = os.path.join(export_folder, "classifier_results.txt")
+    run_in_background(path, export, out_txt)
 
-    run_in_background(
-        nifti_path=path,
-        export_folder=export_folder,
-        classifier_output_path=classifier_output_path
-    )
-
-
-def run_in_background(nifti_path: str, export_folder: str, classifier_output_path: str):
-    """Run segmentation + classification in a worker thread."""
+def run_in_background(nifti_path, export_folder, classifier_output_path):
     browse_btn.config(state="disabled")
     status_var.set("Processing… this can take a few minutes.")
     root.update_idletasks()
 
     def worker():
         try:
-            # 🔹 Lazy import (prevents re-import on GUI load)
-            from HealthyVsSickClassifier.HealthyVsSickClassifier import main as run_healthy_vs_sick_classifier
+            from HealthyVsSickClassifier.HealthyVsSickClassifier import main as run_healthy_vs_sick
             from AIClassifier.AIClassifier import run_ai_classifier
             from bodySegmentator import main as segment_to_objs
+            import json
 
-            # --- Step 1: Healthy vs Sick classifier ---
-            healthy_vs_sick_result = run_healthy_vs_sick_classifier(nifti_path)
+            healthy_res = run_healthy_vs_sick(nifti_path)
+            final_result = {}
 
-            # --- Step 2: If sick, run full AI classifier ---
-            if healthy_vs_sick_result.startswith("💚 Healthy"):
-                detected_diseases = [healthy_vs_sick_result]
+            # --- Step 1: always include Healthy/Sick info ---
+            final_result["healthy_vs_sick"] = healthy_res
+
+            # --- Step 2: If sick, run ASD/VSD model ---
+            if healthy_res.get("is_sick"):
+                print("🧠 Running ASD/VSD classifier...")
+                detailed = run_ai_classifier(nifti_path)
+                final_result["asd_vsd_result"] = detailed
+                detected_text = f"{healthy_res['label']} → {detailed['predicted']} ({detailed['confidences']})"
             else:
-                detected_diseases = run_ai_classifier(nifti_path, classifier_output_path)
+                detected_text = f"{healthy_res['label']} — Confidence: {healthy_res['confidence']:.3f}"
 
-            # --- Step 3: Segment scan into OBJ meshes ---
+            # --- Step 3: Write unified JSON ---
+            json_path = os.path.join(export_folder, "classifier_results.json")
+            with open(json_path, "w") as jf:
+                json.dump(final_result, jf, indent=2)
+            print(f"🗂 JSON results saved to {json_path}")
+
+
+            # --- Step 4: Segment and save results ---
             exported = segment_to_objs(nifti_path, export_folder)
 
-            # --- Step 4: Post results to UI thread ---
-            root.after(0, on_success, exported, export_folder, detected_diseases)
+            # --- Step 5: Update GUI ---
+            root.after(0, on_success, exported, export_folder, detected_text)
         except Exception as e:
             root.after(0, on_error, e)
         finally:
@@ -88,66 +85,51 @@ def run_in_background(nifti_path: str, export_folder: str, classifier_output_pat
 
     threading.Thread(target=worker, daemon=True).start()
 
-
-def on_success(_, export_folder, detected_diseases):
-    """Notify user of success."""
-    detected_text = detected_diseases if isinstance(detected_diseases, str) else ", ".join(detected_diseases)
+def on_success(_, export_folder, detected):
+    text = detected if isinstance(detected, str) else ", ".join(detected)
     messagebox.showinfo(
         "Success",
-        f"✅ Export finished.\n\nDetected diseases: {detected_text}\n\nFiles saved to:\n{os.path.abspath(export_folder)}"
+        f"✅ Export finished.\n\nDetected diseases: {text}\n\nFiles saved to:\n{os.path.abspath(export_folder)}"
     )
     status_var.set(f"Done. Saved to {os.path.abspath(export_folder)}")
 
-
-def on_error(err: Exception):
-    """Show error popup."""
+def on_error(err):
     messagebox.showerror("Error", f"❌ Something went wrong:\n\n{err}")
     status_var.set("Error during processing.")
 
-
 def on_done():
-    """Re-enable the browse button."""
     browse_btn.config(state="normal")
 
-
 def launch_project():
-    """Launch Unity executable."""
-    unity_path = get_exe_path()
-    if not os.path.exists(unity_path):
-        messagebox.showerror("Error", f"Unity exe not found:\n{unity_path}")
+    exe = get_exe_path()
+    if not os.path.exists(exe):
+        messagebox.showerror("Error", f"Unity exe not found:\n{exe}")
         return
-
-    time.sleep(1.0)  # allow API time to initialize if needed
-
+    time.sleep(1.0)
     try:
-        subprocess.Popen([unity_path], cwd=os.path.dirname(unity_path))
+        subprocess.Popen([exe], cwd=os.path.dirname(exe))
     except Exception as e:
         messagebox.showerror("Error", f"Failed to launch project:\n{e}")
 
 
-# ----------------- GUI Setup -----------------
+# --------------------------------------------------------------
+#  GUI setup
+# --------------------------------------------------------------
 def main():
     global root, browse_btn, status_var
-
     root = tk.Tk()
     root.title(APP_TITLE)
     root.geometry("380x200")
 
-    title_lbl = tk.Label(root, text="Upload CT Scan (.nii or .nii.gz)")
-    title_lbl.pack(pady=10)
-
+    tk.Label(root, text="Upload CT Scan (.nii or .nii.gz)").pack(pady=10)
     browse_btn = tk.Button(root, text="Browse and Upload", command=browse_file, width=25)
     browse_btn.pack(pady=5)
-
-    launch_btn = tk.Button(root, text="Launch Heart Buddy", command=launch_project, width=25)
-    launch_btn.pack(pady=8)
+    tk.Button(root, text="Launch Heart Buddy", command=launch_project, width=25).pack(pady=8)
 
     status_var = tk.StringVar(value="Idle.")
-    status_lbl = tk.Label(root, textvariable=status_var, fg="gray")
-    status_lbl.pack(pady=8)
+    tk.Label(root, textvariable=status_var, fg="gray").pack(pady=8)
 
     root.mainloop()
-
 
 if __name__ == "__main__":
     main()

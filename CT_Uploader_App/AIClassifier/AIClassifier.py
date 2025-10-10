@@ -120,38 +120,21 @@ def run_ai_classifier(ct_image_path, destination_path=None):
 
     with torch.no_grad():
         print("Running model inference...")
-        output = model(input_tensor)                    # logits [1, C]
-        print("Model inference complete.")
-        probs = torch.softmax(output, dim=1)[0]         # [C]
+        output = model(input_tensor)
+        probs = torch.softmax(output, dim=1)[0]
 
-    # Build confidences for ALL diseases (plain floats for JSON safety)
+    disease_labels = ["ASD", "VSD"]
     confidences = {label: float(probs[i].item()) for i, label in enumerate(disease_labels)}
-
-    # Top-1 prediction (keeps your original behavior)
     idx = int(torch.argmax(probs).item())
-    detected = [disease_labels[idx]]
+    detected = disease_labels[idx]
 
-    print(f"Detected disease(s): {', '.join(detected)}")
-    print("Confidences:", {k: round(v, 4) for k, v in confidences.items()})
+    print(f"Detected: {detected}")
+    print("Confidences:", confidences)
 
-    # Write TXT (unchanged)
-    if destination_path:
-        with open(destination_path, 'w') as f:
-            for disease in detected:
-                f.write(f"{disease}\n")
-        print(f"Results saved to {destination_path}")
-
-        # Also write JSON next to the TXT (same stem, .json)
-        base, _ = os.path.splitext(destination_path)
-        json_path = base + ".json"
-        payload = {
-            "predicted": detected[0],
-            "confidences": confidences,          # includes ASD and VSD
-            "labels": disease_labels             # explicit list of diseases in the model
-        }
-        with open(json_path, "w") as jf:
-            json.dump(payload, jf, indent=2)
-        print(f"JSON confidences saved to {json_path}")
-
-    return detected
+    # ✅ Return structured result instead of writing files
+    return {
+        "predicted": detected,
+        "confidences": confidences,
+        "labels": disease_labels
+    }
 
