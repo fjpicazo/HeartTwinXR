@@ -4,35 +4,34 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 import multiprocessing
 import subprocess
-import time  # ← added
+import time
 
-# Add this at the top to fix Windows multiprocessing issues
+# 🔹 Required for PyInstaller multiprocess compatibility on Windows
 if __name__ == "__main__":
     multiprocessing.freeze_support()
-
-# Imports from your project
-from bodySegmentator import main as segment_to_objs
-from AIClassifier.AIClassifier import run_ai_classifier
-from HealthyVsSickClassifier.HealthyVsSickClassifier import main as run_healthy_vs_sick_classifier 
 
 APP_TITLE = "CT Uploader App"
 
 # ----------------- Paths -----------------
 def get_repo_root() -> str:
-    """Repo root = 2 levels above gui.py"""
-    here = os.path.dirname(os.path.abspath(__file__))         # .../viewer/CT_Uploader_App
-    return os.path.abspath(os.path.join(here, ".."))    # repo root
+    """Repo root = 1 level above CT_Uploader_App folder."""
+    here = os.path.dirname(os.path.abspath(__file__))  # e.g., .../CT_Uploader_App
+    return os.path.abspath(os.path.join(here, ".."))
+
 
 def get_exe_path() -> str:
-    """Unity exe path"""
+    """Unity .exe build path."""
     return os.path.abspath(os.path.join(get_repo_root(), "CT_Project", "My project.exe"))
 
+
 def get_export_folder(case_name: str) -> str:
-    """Where to write OBJ meshes + classifier output"""
-    return os.path.abspath(os.path.join(get_repo_root(), "CT_Project", "Build_CT_Models"))
+    """Where to write OBJ meshes + classifier output."""
+    return os.path.abspath(os.path.join(get_repo_root(), "CT_Project", "Build_CT_Models", case_name))
+
 
 # ----------------- Actions -----------------
 def browse_file():
+    """Opens file dialog and starts processing thread."""
     path = filedialog.askopenfilename(title="Select NIfTI file")
     if not path:
         return
@@ -41,7 +40,6 @@ def browse_file():
         messagebox.showerror("Error", "Please select a .nii or .nii.gz file.")
         return
 
-    # Proceed with your pipeline
     base = os.path.basename(path)
     base_no_ext = base.replace(".nii.gz", "").replace(".nii", "")
     export_folder = get_export_folder(base_no_ext)
@@ -55,24 +53,33 @@ def browse_file():
         classifier_output_path=classifier_output_path
     )
 
+
 def run_in_background(nifti_path: str, export_folder: str, classifier_output_path: str):
+    """Run segmentation + classification in a worker thread."""
     browse_btn.config(state="disabled")
     status_var.set("Processing… this can take a few minutes.")
     root.update_idletasks()
 
     def worker():
         try:
-            detected_diseases = []
-            # Run classifier + segmentation
+            # 🔹 Lazy import (prevents re-import on GUI load)
+            from HealthyVsSickClassifier.HealthyVsSickClassifier import main as run_healthy_vs_sick_classifier
+            from AIClassifier.AIClassifier import run_ai_classifier
+            from bodySegmentator import main as segment_to_objs
+
+            # --- Step 1: Healthy vs Sick classifier ---
             healthy_vs_sick_result = run_healthy_vs_sick_classifier(nifti_path)
-            if(healthy_vs_sick_result.startswith("💚 Healthy")):
-                detected_diseases = healthy_vs_sick_result
+
+            # --- Step 2: If sick, run full AI classifier ---
+            if healthy_vs_sick_result.startswith("💚 Healthy"):
+                detected_diseases = [healthy_vs_sick_result]
             else:
                 detected_diseases = run_ai_classifier(nifti_path, classifier_output_path)
+
+            # --- Step 3: Segment scan into OBJ meshes ---
             exported = segment_to_objs(nifti_path, export_folder)
 
-            
-            # Post result back to UI thread
+            # --- Step 4: Post results to UI thread ---
             root.after(0, on_success, exported, export_folder, detected_diseases)
         except Exception as e:
             root.after(0, on_error, e)
@@ -81,40 +88,44 @@ def run_in_background(nifti_path: str, export_folder: str, classifier_output_pat
 
     threading.Thread(target=worker, daemon=True).start()
 
+
 def on_success(_, export_folder, detected_diseases):
+    """Notify user of success."""
+    detected_text = detected_diseases if isinstance(detected_diseases, str) else ", ".join(detected_diseases)
     messagebox.showinfo(
         "Success",
-        f"Export finished.\nDetected diseases: {', '.join(detected_diseases)}\nFiles are in:\n{os.path.abspath(export_folder)}"
+        f"✅ Export finished.\n\nDetected diseases: {detected_text}\n\nFiles saved to:\n{os.path.abspath(export_folder)}"
     )
     status_var.set(f"Done. Saved to {os.path.abspath(export_folder)}")
 
+
 def on_error(err: Exception):
-    messagebox.showerror("Error", f"Something went wrong:\n{err}")
+    """Show error popup."""
+    messagebox.showerror("Error", f"❌ Something went wrong:\n\n{err}")
     status_var.set("Error during processing.")
 
+
 def on_done():
+    """Re-enable the browse button."""
     browse_btn.config(state="normal")
 
-def launch_project():
-    """Launch Unity """
-    unity_path = get_exe_path()
 
-    missing = []
+def launch_project():
+    """Launch Unity executable."""
+    unity_path = get_exe_path()
     if not os.path.exists(unity_path):
-        missing.append(f"Unity exe not found:\n{unity_path}")
-    if missing:
-        messagebox.showerror("Error", "\n\n".join(missing))
+        messagebox.showerror("Error", f"Unity exe not found:\n{unity_path}")
         return
 
-    # small delay so API can bind its port
-    time.sleep(1.5)
+    time.sleep(1.0)  # allow API time to initialize if needed
 
     try:
-        subprocess.Popen([unity_path], cwd=os.path.dirname(unity_path))  # Unity likes its working dir
+        subprocess.Popen([unity_path], cwd=os.path.dirname(unity_path))
     except Exception as e:
         messagebox.showerror("Error", f"Failed to launch project:\n{e}")
 
-# ----------------- GUI -----------------
+
+# ----------------- GUI Setup -----------------
 def main():
     global root, browse_btn, status_var
 
@@ -136,6 +147,7 @@ def main():
     status_lbl.pack(pady=8)
 
     root.mainloop()
+
 
 if __name__ == "__main__":
     main()

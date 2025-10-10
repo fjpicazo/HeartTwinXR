@@ -4,14 +4,26 @@ import nibabel as nib
 from scipy import ndimage
 import keras
 
+# ==============================================================
+# 🔹 Model Handling — Lazy Load (only once)
+# ==============================================================
 
-# ==============================================================
-# 🔹 Load the trained 3D CNN model once at import
-# ==============================================================
 MODEL_PATH = r"D:\My Stuff\Coding\z_EdTech_2025_AI_Heart_Defects\CT_Uploader_App\HealthyVsSickClassifier\ct_3dcnn_final.keras"
-assert os.path.exists(MODEL_PATH), f"❌ Model not found: {MODEL_PATH}"
-model = keras.models.load_model(MODEL_PATH)
-print(f"✅ Model loaded successfully from:\n  {MODEL_PATH}\n")
+_model = None  # cache
+
+
+def get_model():
+    """
+    Lazy-load the model. This ensures that it loads only once,
+    even if the module is imported multiple times.
+    """
+    global _model
+    if _model is None:
+        assert os.path.exists(MODEL_PATH), f"❌ Model not found: {MODEL_PATH}"
+        print(f"🧠 Loading Healthy-vs-Sick model from:\n  {MODEL_PATH}")
+        _model = keras.models.load_model(MODEL_PATH)
+        print("✅ Model loaded successfully.\n")
+    return _model
 
 
 # ==============================================================
@@ -62,8 +74,7 @@ def process_scan(path: str) -> np.ndarray:
     vol = read_nifti_file(path)
     vol = normalize(vol)
     vol = resize_volume(vol)
-
-    vol = np.expand_dims(vol, axis=(0, -1))  # (1,128,128,64,1)
+    vol = np.expand_dims(vol, axis=(0, -1))  # shape (1,128,128,64,1)
     return vol
 
 
@@ -73,6 +84,7 @@ def process_scan(path: str) -> np.ndarray:
 
 def classify_ct_scan(path: str):
     """Run inference and return structured result."""
+    model = get_model()
     ct_array = process_scan(path)
     pred_prob = float(model.predict(ct_array, verbose=0)[0][0])
     is_sick = pred_prob > 0.5
@@ -82,26 +94,16 @@ def classify_ct_scan(path: str):
 
 
 # ==============================================================
-# 🧩 Main Function — clean callable entry point
+# 🧩 Public entrypoint (safe for GUI)
 # ==============================================================
 
 def main(ct_path: str) -> str:
     """
-    Main entry: takes a CT/MRI file path and returns confidence string.
-    Example output: "💚 Healthy (Normal) — Confidence: 0.876"
+    Main callable entry point.
+    Returns: e.g. "💚 Healthy (Normal) — Confidence: 0.876"
     """
     try:
         result = classify_ct_scan(ct_path)
         return f"{result['label']} — Confidence: {result['confidence']:.3f}"
     except Exception as e:
         return f"❌ Error processing scan: {e}"
-
-
-# ==============================================================
-# 🧪 Example usage
-# ==============================================================
-
-if __name__ == "__main__":
-    TEST_PATH = r"D:\My Stuff\ct_1127_image.nii.gz"
-    output = main(TEST_PATH)
-    print(output)
