@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
+using System.Collections.Generic;
 
 public class OrganLibraryManager : MonoBehaviour
 {
@@ -11,8 +12,8 @@ public class OrganLibraryManager : MonoBehaviour
 
     [Header("UI")]
     public GameObject organButtonPrefab;
-    public Transform dynamicContentContainer; // Parent for dynamically created organ buttons (Content panel)
-    public Button uploadedButton;              // top-level category buttons (assigned to 'My Models')
+    public Transform dynamicContentContainer;
+    public Button uploadedButton;
     public Button preloadedButton;
     public Button highResButton;
 
@@ -20,6 +21,9 @@ public class OrganLibraryManager : MonoBehaviour
     public CTObjectManager objectManager;
 
     private OrganLibraryData currentLibrary;
+
+    // 🧠 Track what has been spawned using unique identifiers
+    private Dictionary<(string group, string part), int> spawnedIDs = new Dictionary<(string group, string part), int>();
 
     void Start()
     {
@@ -29,27 +33,27 @@ public class OrganLibraryManager : MonoBehaviour
         if (highResButton != null)
             highResButton.onClick.AddListener(() => PopulateUI(highResLibrary));
 
-        // CRITICAL: Link 'My Models' (uploadedButton) to the dynamic loading method
         if (uploadedButton != null)
             uploadedButton.onClick.AddListener(() => PopulateUIFromRuntimeLoadDirect());
     }
 
-    // Helper function to apply color based on the active state
+    // ---------------------------------------------------------------------
+    // 🎨 Helper - Button Color
+    // ---------------------------------------------------------------------
     private void SetButtonColor(Button button, bool isActive)
     {
         ColorBlock colors = button.colors;
-
-        // Define your colors (These are example colors)
-        Color normalColor = new Color32(255, 255, 255, 255);
-        Color activeColor = new Color32(100, 200, 255, 255);
-
-        colors.normalColor = isActive ? activeColor : normalColor;
-        colors.highlightedColor = isActive ? activeColor : normalColor;
-        colors.pressedColor = isActive ? activeColor : normalColor;
-
+        Color normal = new Color32(255, 255, 255, 255);
+        Color active = new Color32(100, 200, 255, 255);
+        colors.normalColor = isActive ? active : normal;
+        colors.highlightedColor = isActive ? active : normal;
+        colors.pressedColor = isActive ? active : normal;
         button.colors = colors;
     }
 
+    // ---------------------------------------------------------------------
+    // 📚 Populate Category UI
+    // ---------------------------------------------------------------------
     public void PopulateUI(OrganLibraryData library)
     {
         foreach (Transform child in dynamicContentContainer)
@@ -65,16 +69,146 @@ public class OrganLibraryManager : MonoBehaviour
         foreach (OrganGroupData organGroup in library.organs)
         {
             GameObject groupButtonGO = Instantiate(organButtonPrefab, dynamicContentContainer);
-
             TextMeshProUGUI label = groupButtonGO.GetComponentInChildren<TextMeshProUGUI>();
             if (label != null) label.text = organGroup.organName;
 
             Button groupButton = groupButtonGO.GetComponent<Button>();
-            groupButton.onClick.AddListener(() => ExpandOrganGroup(organGroup, groupButtonGO.transform));
+            groupButton.onClick.AddListener(() => ExpandOrganGroup(organGroup));
         }
     }
 
-    // This method is called when 'My Models' is clicked.
+    // ---------------------------------------------------------------------
+    // 📦 Expand Organ Group
+    // ---------------------------------------------------------------------
+    void ExpandOrganGroup(OrganGroupData organGroup)
+    {
+        foreach (Transform child in dynamicContentContainer)
+            Destroy(child.gameObject);
+
+        // === FULL MODEL BUTTON ===
+        GameObject fullButtonGO = Instantiate(organButtonPrefab, dynamicContentContainer);
+        TextMeshProUGUI fullLabel = fullButtonGO.GetComponentInChildren<TextMeshProUGUI>();
+        if (fullLabel != null) fullLabel.text = organGroup.organName + " (Full Model)";
+
+        Button fullButton = fullButtonGO.GetComponent<Button>();
+        bool isFullActive = spawnedIDs.ContainsKey((organGroup.organName, "_FULL_"));
+        SetButtonColor(fullButton, isFullActive);
+
+        fullButton.onClick.AddListener(() =>
+        {
+            ToggleFullOrgan(organGroup, fullButton);
+        });
+
+        // === INDIVIDUAL PART BUTTONS ===
+        foreach (OrganPartData part in organGroup.parts)
+        {
+            GameObject partButtonGO = Instantiate(organButtonPrefab, dynamicContentContainer);
+            TextMeshProUGUI partLabel = partButtonGO.GetComponentInChildren<TextMeshProUGUI>();
+            if (partLabel != null) partLabel.text = part.organPartName;
+
+            Button partButton = partButtonGO.GetComponent<Button>();
+            bool isPartActive = spawnedIDs.ContainsKey((organGroup.organName, part.organPartName));
+            SetButtonColor(partButton, isPartActive);
+
+            partButton.onClick.AddListener(() =>
+            {
+                ToggleOrganPart(organGroup, part, partButton);
+            });
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // 🧩 TOGGLE: Full Organ
+    // ---------------------------------------------------------------------
+    void ToggleFullOrgan(OrganGroupData organGroup, Button button)
+    {
+        var key = (organGroup.organName, "_FULL_");
+
+        if (spawnedIDs.ContainsKey(key))
+        {
+            // 🔻 Delete all parts for this organ group
+            foreach (var pair in new Dictionary<(string, string), int>(spawnedIDs))
+            {
+                if (pair.Key.Item1 == organGroup.organName)
+                {
+                    objectManager.RemoveCTObject(pair.Value);
+                    spawnedIDs.Remove(pair.Key);
+                }
+            }
+
+            SetButtonColor(button, false);
+            Debug.Log($"🗑️ Deleted full organ: {organGroup.organName}");
+        }
+        else
+        {
+            // 🔺 Spawn all parts
+            foreach (OrganPartData part in organGroup.parts)
+            {
+                if (part.organPartPrefab != null)
+                {
+                    int id = objectManager.SpawnCTPrefab(part.organPartPrefab, part.organPartName);
+                    spawnedIDs[(organGroup.organName, part.organPartName)] = id;
+
+                    GameObject obj = objectManager.GetObjectByID(id);
+                    if (obj != null)
+                    {
+                        var refComp = obj.GetComponent<OrganDataReference>() ?? obj.AddComponent<OrganDataReference>();
+                        refComp.partData = part;
+                        refComp.groupData = organGroup;
+                    }
+                }
+            }
+
+            spawnedIDs[key] = -1; // mark as full
+            SetButtonColor(button, true);
+            Debug.Log($"✅ Spawned full organ: {organGroup.organName}");
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // 🧩 TOGGLE: Individual Organ Part
+    // ---------------------------------------------------------------------
+    void ToggleOrganPart(OrganGroupData organGroup, OrganPartData part, Button button)
+    {
+        var key = (organGroup.organName, part.organPartName);
+
+        if (spawnedIDs.ContainsKey(key))
+        {
+            // 🔻 Delete existing
+            int id = spawnedIDs[key];
+            objectManager.RemoveCTObject(id);
+            spawnedIDs.Remove(key);
+            SetButtonColor(button, false);
+            Debug.Log($"🗑️ Removed part: {organGroup.organName}/{part.organPartName}");
+        }
+        else
+        {
+            // 🔺 Spawn new
+            if (part.organPartPrefab == null)
+            {
+                Debug.LogWarning($"⚠️ Missing prefab for {organGroup.organName}/{part.organPartName}");
+                return;
+            }
+
+            int id = objectManager.SpawnCTPrefab(part.organPartPrefab, part.organPartName);
+            spawnedIDs[key] = id;
+
+            GameObject obj = objectManager.GetObjectByID(id);
+            if (obj != null)
+            {
+                var refComp = obj.GetComponent<OrganDataReference>() ?? obj.AddComponent<OrganDataReference>();
+                refComp.partData = part;
+                refComp.groupData = organGroup;
+            }
+
+            SetButtonColor(button, true);
+            Debug.Log($"✅ Spawned part: {organGroup.organName}/{part.organPartName}");
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // 🔹 My Models Section (unchanged)
+    // ---------------------------------------------------------------------
     public void PopulateUIFromRuntimeLoadDirect()
     {
         foreach (Transform child in dynamicContentContainer)
@@ -84,7 +218,6 @@ public class OrganLibraryManager : MonoBehaviour
 
         if (ctModelRoot != null && ctModelRoot.transform.childCount > 0)
         {
-            // === STEP 1: ADD 'TOGGLE FULL SCAN' BUTTON ===
             GameObject fullButtonGO = Instantiate(organButtonPrefab, dynamicContentContainer);
             TextMeshProUGUI fullLabel = fullButtonGO.GetComponentInChildren<TextMeshProUGUI>();
             if (fullLabel != null) fullLabel.text = "Toggle Full Scan";
@@ -92,111 +225,38 @@ public class OrganLibraryManager : MonoBehaviour
             Button fullButton = fullButtonGO.GetComponent<Button>();
             GameObject rootObject = ctModelRoot;
 
-            // Set initial color
             SetButtonColor(fullButton, rootObject.activeSelf);
 
             fullButton.onClick.AddListener(() =>
             {
-                rootObject.SetActive(!rootObject.activeSelf); // Toggle the object
-                SetButtonColor(fullButton, rootObject.activeSelf); // Update button color
+                rootObject.SetActive(!rootObject.activeSelf);
+                SetButtonColor(fullButton, rootObject.activeSelf);
             });
 
-
-            // === STEP 2: ADD EACH INDIVIDUAL PART AS A TOGGLE BUTTON ===
             foreach (Transform partTransform in ctModelRoot.transform)
             {
                 if (partTransform.GetComponent<CTRowHolder>() == null)
                     continue;
 
                 GameObject partButtonGO = Instantiate(organButtonPrefab, dynamicContentContainer);
-
                 TextMeshProUGUI partLabel = partButtonGO.GetComponentInChildren<TextMeshProUGUI>();
                 if (partLabel != null) partLabel.text = partTransform.name;
 
                 Button partButton = partButtonGO.GetComponent<Button>();
                 GameObject partGO = partTransform.gameObject;
 
-                // Set initial color
                 SetButtonColor(partButton, partGO.activeSelf);
 
                 partButton.onClick.AddListener(() =>
                 {
-                    partGO.SetActive(!partGO.activeSelf); // Toggle the object
-                    SetButtonColor(partButton, partGO.activeSelf); // Update button color
+                    partGO.SetActive(!partGO.activeSelf);
+                    SetButtonColor(partButton, partGO.activeSelf);
                 });
             }
         }
         else
         {
             Debug.Log("No runtime CT models found to populate the library.");
-        }
-    }
-
-
-    void ExpandOrganGroup(OrganGroupData organGroup, Transform parentButton)
-    {
-        Debug.Log($"Expanding organ group: {organGroup.organName}");
-
-        foreach (Transform child in dynamicContentContainer)
-            Destroy(child.gameObject);
-
-        GameObject fullButtonGO = Instantiate(organButtonPrefab, dynamicContentContainer);
-        TextMeshProUGUI fullLabel = fullButtonGO.GetComponentInChildren<TextMeshProUGUI>();
-        if (fullLabel != null) fullLabel.text = organGroup.organName + " (Full Model)";
-
-        Button fullButton = fullButtonGO.GetComponent<Button>();
-        fullButton.onClick.AddListener(() => SpawnFullOrgan(organGroup));
-
-        foreach (OrganPartData part in organGroup.parts)
-        {
-            GameObject partButtonGO = Instantiate(organButtonPrefab, dynamicContentContainer);
-
-            TextMeshProUGUI partLabel = partButtonGO.GetComponentInChildren<TextMeshProUGUI>();
-            if (partLabel != null) partLabel.text = part.organPartName;
-
-            Button partButton = partButtonGO.GetComponent<Button>();
-            partButton.onClick.AddListener(() => SpawnOrganPart(organGroup, part));
-        }
-    }
-
-    void SpawnFullOrgan(OrganGroupData organGroup)
-    {
-        Debug.Log($"Spawning full model of: {organGroup.organName}");
-
-        foreach (OrganPartData part in organGroup.parts)
-        {
-            if (part.organPartPrefab != null)
-            {
-                GameObject instance = objectManager.SpawnCTPrefab(part.organPartPrefab);
-                instance.name = part.organPartName;
-
-                OrganDataReference reference = instance.GetComponent<OrganDataReference>();
-                if (reference == null) reference = instance.AddComponent<OrganDataReference>();
-
-                reference.partData = part;
-                reference.groupData = organGroup;
-            }
-        }
-    }
-
-    void SpawnOrganPart(OrganGroupData organGroup, OrganPartData part)
-    {
-        Debug.Log($"Spawning organ part: {part.organPartName}");
-
-        if (part.organPartPrefab != null)
-        {
-            GameObject instance = objectManager.SpawnCTPrefab(part.organPartPrefab);
-            instance.name = part.organPartName;
-
-            OrganDataReference reference = instance.GetComponent<OrganDataReference>();
-            if (reference == null) reference = instance.AddComponent<OrganDataReference>();
-
-            reference.partData = part;
-            reference.groupData = organGroup;
-        }
-        else
-        {
-            Debug.LogWarning($"Missing prefab for organ part: {part.organPartName}");
         }
     }
 }
