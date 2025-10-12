@@ -1,0 +1,8 @@
+{
+  "healthy_vs_sick": {
+    "label": "Healthy",
+    "confidence": 0.6649850606918335,
+    "raw_prob": 0.3350149393081665,
+    "is_sick": false
+  }
+}

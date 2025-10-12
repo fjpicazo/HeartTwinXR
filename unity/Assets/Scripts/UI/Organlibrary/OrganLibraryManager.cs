@@ -276,52 +276,23 @@ public class OrganLibraryManager : MonoBehaviour
     // ---------------------------------------------------------------------
     public void PopulateUIFromRuntimeLoadDirect()
     {
+        // Clear any old buttons
         foreach (Transform child in dynamicContentContainer)
             Destroy(child.gameObject);
 
-        GameObject ctModelRoot = GameObject.Find("CT_Model");
+        // 🔍 Find the loader that built the runtime organ library
+        RuntimeCtScanLoader loader = FindObjectOfType<RuntimeCtScanLoader>();
 
-        if (ctModelRoot != null && ctModelRoot.transform.childCount > 0)
+        if (loader == null || loader.runtimeLibrary == null || loader.runtimeLibrary.organs == null)
         {
-            GameObject fullButtonGO = Instantiate(organButtonPrefab, dynamicContentContainer);
-            TextMeshProUGUI fullLabel = fullButtonGO.GetComponentInChildren<TextMeshProUGUI>();
-            if (fullLabel != null) fullLabel.text = "Toggle Full Scan";
-
-            Button fullButton = fullButtonGO.GetComponent<Button>();
-            GameObject rootObject = ctModelRoot;
-
-            SetButtonColor(fullButton, rootObject.activeSelf);
-
-            fullButton.onClick.AddListener(() =>
-            {
-                rootObject.SetActive(!rootObject.activeSelf);
-                SetButtonColor(fullButton, rootObject.activeSelf);
-            });
-
-            foreach (Transform partTransform in ctModelRoot.transform)
-            {
-                if (partTransform.GetComponent<CTRowHolder>() == null)
-                    continue;
-
-                GameObject partButtonGO = Instantiate(organButtonPrefab, dynamicContentContainer);
-                TextMeshProUGUI partLabel = partButtonGO.GetComponentInChildren<TextMeshProUGUI>();
-                if (partLabel != null) partLabel.text = partTransform.name;
-
-                Button partButton = partButtonGO.GetComponent<Button>();
-                GameObject partGO = partTransform.gameObject;
-
-                SetButtonColor(partButton, partGO.activeSelf);
-
-                partButton.onClick.AddListener(() =>
-                {
-                    partGO.SetActive(!partGO.activeSelf);
-                    SetButtonColor(partButton, partGO.activeSelf);
-                });
-            }
+            Debug.LogWarning("⚠️ No runtime organ library found — load a CT model folder first.");
+            return;
         }
-        else
-        {
-            Debug.Log("No runtime CT models found to populate the library.");
-        }
+
+        Debug.Log($"📚 Populating 'My Models' with {loader.runtimeLibrary.organs.Count} runtime organ groups...");
+
+        // Just reuse the same UI logic for normal libraries
+        PopulateUI(loader.runtimeLibrary);
     }
+
 }

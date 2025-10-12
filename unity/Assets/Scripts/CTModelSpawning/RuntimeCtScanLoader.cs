@@ -12,6 +12,7 @@ public class RuntimeCtScanLoader : MonoBehaviour
 
     private GameObject sceneParent;
     private string loadedResultsText = "";
+    public OrganLibraryData runtimeLibrary { get; private set; }
 
     void Start()
     {
@@ -53,37 +54,24 @@ public class RuntimeCtScanLoader : MonoBehaviour
             return;
         }
 
-        // Get the OrganLibraryManager reference
-        OrganLibraryManager libManager = FindObjectOfType<OrganLibraryManager>();
-        if (libManager == null)
-        {
-            Debug.LogError("❌ OrganLibraryManager not found in scene.");
-            return;
-        }
-
-        // Create a temporary runtime OrganLibraryData
-        OrganLibraryData runtimeLibrary = ScriptableObject.CreateInstance<OrganLibraryData>();
+        runtimeLibrary = ScriptableObject.CreateInstance<OrganLibraryData>();
         runtimeLibrary.organs = new List<OrganGroupData>();
 
         foreach (string folder in subfolders)
         {
             string organName = Path.GetFileName(folder);
-            Debug.Log($"📁 Building organ group: {organName}");
-
             OrganGroupData group = new OrganGroupData
             {
                 organName = organName,
                 parts = new List<OrganPartData>()
             };
 
-            // Each OBJ in this folder is a "part"
             string[] objs = Directory.GetFiles(folder, "*.obj");
             foreach (string objFile in objs)
             {
-                string partName = Path.GetFileNameWithoutExtension(objFile);
                 group.parts.Add(new OrganPartData
                 {
-                    organPartName = partName,
+                    organPartName = Path.GetFileNameWithoutExtension(objFile),
                     filePath = objFile
                 });
             }
@@ -92,7 +80,7 @@ public class RuntimeCtScanLoader : MonoBehaviour
         }
 
         Debug.Log($"✅ Built runtime library with {runtimeLibrary.organs.Count} groups.");
-        libManager.PopulateUI(runtimeLibrary);
+        FindObjectOfType<OrganLibraryManager>()?.PopulateUI(runtimeLibrary);
     }
 
     // --------------------------------------------------------------------
