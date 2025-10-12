@@ -52,32 +52,36 @@ def run_in_background(nifti_path, export_folder, classifier_output_path):
             import json
 
             healthy_res = run_healthy_vs_sick(nifti_path)
-            final_result = {}
 
-            # --- Step 1: always include Healthy/Sick info ---
-            final_result["healthy_vs_sick"] = healthy_res
+            # Always start with a dictionary
+            final_result = {"healthy_vs_sick": healthy_res}
 
             # --- Step 2: If sick, run ASD/VSD model ---
             if healthy_res.get("is_sick"):
                 print("🧠 Running ASD/VSD classifier...")
                 detailed = run_ai_classifier(nifti_path)
                 final_result["asd_vsd_result"] = detailed
-                detected_text = f"{healthy_res['label']} → {detailed['predicted']} ({detailed['confidences']})"
+
+                # 🩺 Show ONLY the ASD/VSD result
+                detected_text = detailed["predicted"]
             else:
-                detected_text = f"{healthy_res['label']} — Confidence: {healthy_res['confidence']:.3f}"
+                # 💚 Show ONLY 'Healthy'
+                detected_text = healthy_res["label"]
 
-            # --- Step 3: Write unified JSON ---
-            json_path = os.path.join(export_folder, "classifier_results.json")
-            with open(json_path, "w") as jf:
-                json.dump(final_result, jf, indent=2)
-            print(f"🗂 JSON results saved to {json_path}")
+                # --- Step 3: Write unified JSON ---
+                json_path = os.path.join(export_folder, "classifier_results.json")
+                with open(json_path, "w") as jf:
+                    json.dump(final_result, jf, indent=2)
+
+                print(f"🗂 JSON results saved to {json_path}")
+                print(f"✅ Final detected: {detected_text}")
 
 
-            # --- Step 4: Segment and save results ---
-            exported = segment_to_objs(nifti_path, export_folder)
+                # --- Step 4: Segment and save results ---
+                exported = segment_to_objs(nifti_path, export_folder)
 
-            # --- Step 5: Update GUI ---
-            root.after(0, on_success, exported, export_folder, detected_text)
+                # --- Step 5: Update GUI ---
+                root.after(0, on_success, exported, export_folder, detected_text)
         except Exception as e:
             root.after(0, on_error, e)
         finally:

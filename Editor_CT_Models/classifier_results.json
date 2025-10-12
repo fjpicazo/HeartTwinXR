@@ -1,11 +1,8 @@
 {
-  "predicted": "ASD",
-  "confidences": {
-    "ASD": 0.6584932208061218,
-    "VSD": 0.34150680899620056
-  },
-  "labels": [
-    "ASD",
-    "VSD"
-  ]
+  "healthy_vs_sick": {
+    "label": "Healthy",
+    "confidence": 0.6649850606918335,
+    "raw_prob": 0.3350149393081665,
+    "is_sick": false
+  }
 }

@@ -51,7 +51,7 @@ def classify_ct_scan(path: str):
     prob = float(model.predict(ct_array, verbose=0)[0][0])
     sick = prob > 0.5
     return {
-        "label": "🫀 Sick (Abnormal)" if sick else "💚 Healthy (Normal)",
+        "label": "Sick" if sick else "Healthy",
         "confidence": float(prob if sick else 1 - prob),
         "raw_prob": prob,
         "is_sick": bool(sick)

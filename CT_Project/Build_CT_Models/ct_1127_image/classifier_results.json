@@ -1,8 +1,0 @@
-{
-  "healthy_vs_sick": {
-    "label": "\ud83d\udc9a Healthy (Normal)",
-    "confidence": 0.6514872610569,
-    "raw_prob": 0.3485127389431,
-    "is_sick": false
-  }
-}

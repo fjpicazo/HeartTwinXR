@@ -1,22 +1,21 @@
 using UnityEngine;
 using TMPro;
-using UnityEngine.UI;
 using System;
 
 /// <summary>
-/// Displays only the predicted disease and its confidence on the results board.
+/// Displays the predicted classification result (Healthy / Sick / ASD / VSD)
+/// based on whichever section exists in the classifier_results.json.
 /// </summary>
 public class ResultsManager : MonoBehaviour
 {
     public static ResultsManager Instance { get; private set; }
 
     [Header("UI References")]
-    [Tooltip("Assign your TextMeshProUGUI or Text component that displays the results.")]
     public TextMeshProUGUI resultsTMP;
 
     [Header("Debug")]
     [TextArea(3, 10)]
-    public string currentResultsRaw; // Stores last JSON text received
+    public string currentResultsRaw;
 
     void Awake()
     {
@@ -28,9 +27,6 @@ public class ResultsManager : MonoBehaviour
         Instance = this;
     }
 
-    /// <summary>
-    /// Displays the parsed classifier results on the results board.
-    /// </summary>
     public void DisplayResults(string input)
     {
         if (string.IsNullOrEmpty(input))
@@ -44,40 +40,39 @@ public class ResultsManager : MonoBehaviour
 
         try
         {
-            // Parse the JSON into the result structure
-            ClassifierResults parsed = JsonUtility.FromJson<ClassifierResults>(input);
+            UnifiedResults parsed = JsonUtility.FromJson<UnifiedResults>(input);
             displayText = FormatResults(parsed);
         }
         catch (Exception e)
         {
             Debug.LogWarning($"⚠️ Failed to parse classifier results JSON: {e.Message}");
-            displayText = input; // fallback
+            displayText = input; // fallback to raw JSON
         }
 
-        // Update UI
         if (resultsTMP != null)
             resultsTMP.text = displayText;
         else
             Debug.LogWarning("⚠️ No UI text components assigned to ResultsManager.");
-
-        Debug.Log("✅ Displayed classifier results on board.");
     }
 
-    /// <summary>
-    /// Clears the results board.
-    /// </summary>
     public void ClearResults()
     {
         currentResultsRaw = "";
-
         if (resultsTMP != null) resultsTMP.text = "";
-
-        Debug.Log("🧹 Cleared results board.");
     }
 
     // ------------------------------------------------------------
     // INTERNAL STRUCTS + HELPERS
     // ------------------------------------------------------------
+
+    [Serializable]
+    private class HealthyVsSick
+    {
+        public string label;
+        public bool is_sick;
+        public float confidence;
+    }
+
     [Serializable]
     private class Confidences
     {
@@ -86,30 +81,50 @@ public class ResultsManager : MonoBehaviour
     }
 
     [Serializable]
-    private class ClassifierResults
+    private class AsdVsdResult
     {
         public string predicted;
         public Confidences confidences;
-        public string[] labels;
     }
 
-    private string FormatResults(ClassifierResults data)
+    [Serializable]
+    private class UnifiedResults
     {
-        if (data == null)
-            return "⚠️ Invalid classifier results format.";
+        public HealthyVsSick healthy_vs_sick;
+        public AsdVsdResult asd_vsd_result;
+    }
 
-        string predicted = data.predicted;
+    private string FormatResults(UnifiedResults data)
+    {
+        if (data == null || data.healthy_vs_sick == null)
+            return "⚠️ Invalid results format.";
+
+        string label;
         float confidence = 0f;
 
-        // Retrieve the correct confidence based on prediction
-        if (data.confidences != null)
+        // 🧠 If ASD/VSD results exist → use that
+        if (data.asd_vsd_result != null && !string.IsNullOrEmpty(data.asd_vsd_result.predicted))
         {
-            if (predicted == "ASD") confidence = data.confidences.ASD;
-            else if (predicted == "VSD") confidence = data.confidences.VSD;
+            label = data.asd_vsd_result.predicted;
+            confidence = GetHighestConfidence(data.asd_vsd_result.confidences);
+        }
+        else
+        {
+            // 💚 Otherwise just Healthy/Sick
+            label = data.healthy_vs_sick.label;
+            confidence = data.healthy_vs_sick.confidence;
         }
 
-        // Format display
-        string formatted = $"<b> Predicted:</b> {predicted} ({confidence * 100f:F1}%)";
-        return formatted;
+        // 🤍 Always use white text
+        const string color = "#FFFFFF";
+
+        // 🧾 Display with two decimal places
+        return $"<b>Predicted:</b> <color={color}>{label}</color> ({confidence * 100f:F2}%)";
+    }
+
+    private float GetHighestConfidence(Confidences conf)
+    {
+        if (conf == null) return 0f;
+        return Mathf.Max(conf.ASD, conf.VSD);
     }
 }
