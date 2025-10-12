@@ -25,6 +25,9 @@ public class OrganLibraryManager : MonoBehaviour
     // 🧠 Track what has been spawned using unique identifiers
     private Dictionary<(string group, string part), int> spawnedIDs = new Dictionary<(string group, string part), int>();
 
+    // 📋 Keep quick access to UI buttons for synchronization
+    private Dictionary<(string group, string part), Button> partButtons = new Dictionary<(string group, string part), Button>();
+
     void Start()
     {
         if (preloadedButton != null)
@@ -42,6 +45,8 @@ public class OrganLibraryManager : MonoBehaviour
     // ---------------------------------------------------------------------
     private void SetButtonColor(Button button, bool isActive)
     {
+        if (button == null) return;
+
         ColorBlock colors = button.colors;
         Color normal = new Color32(255, 255, 255, 255);
         Color active = new Color32(100, 200, 255, 255);
@@ -58,6 +63,8 @@ public class OrganLibraryManager : MonoBehaviour
     {
         foreach (Transform child in dynamicContentContainer)
             Destroy(child.gameObject);
+
+        partButtons.Clear();
 
         currentLibrary = library;
         if (library == null || library.organs == null)
@@ -85,6 +92,8 @@ public class OrganLibraryManager : MonoBehaviour
         foreach (Transform child in dynamicContentContainer)
             Destroy(child.gameObject);
 
+        partButtons.Clear();
+
         // === FULL MODEL BUTTON ===
         GameObject fullButtonGO = Instantiate(organButtonPrefab, dynamicContentContainer);
         TextMeshProUGUI fullLabel = fullButtonGO.GetComponentInChildren<TextMeshProUGUI>();
@@ -110,6 +119,8 @@ public class OrganLibraryManager : MonoBehaviour
             bool isPartActive = spawnedIDs.ContainsKey((organGroup.organName, part.organPartName));
             SetButtonColor(partButton, isPartActive);
 
+            partButtons[(organGroup.organName, part.organPartName)] = partButton;
+
             partButton.onClick.AddListener(() =>
             {
                 ToggleOrganPart(organGroup, part, partButton);
@@ -122,48 +133,86 @@ public class OrganLibraryManager : MonoBehaviour
     // ---------------------------------------------------------------------
     void ToggleFullOrgan(OrganGroupData organGroup, Button button)
     {
-        var key = (organGroup.organName, "_FULL_");
+        var fullKey = (organGroup.organName, "_FULL_");
 
-        if (spawnedIDs.ContainsKey(key))
+        // If currently active → delete everything
+        if (spawnedIDs.ContainsKey(fullKey))
         {
-            // 🔻 Delete all parts for this organ group
             foreach (var pair in new Dictionary<(string, string), int>(spawnedIDs))
             {
                 if (pair.Key.Item1 == organGroup.organName)
                 {
                     objectManager.RemoveCTObject(pair.Value);
                     spawnedIDs.Remove(pair.Key);
+
+                    if (partButtons.TryGetValue(pair.Key, out Button partBtn))
+                        SetButtonColor(partBtn, false);
                 }
             }
 
             SetButtonColor(button, false);
             Debug.Log($"🗑️ Deleted full organ: {organGroup.organName}");
+            return;
+        }
+
+        // Otherwise → spawn only missing parts
+        bool allSpawned = true;
+
+        foreach (OrganPartData part in organGroup.parts)
+        {
+            var partKey = (organGroup.organName, part.organPartName);
+            if (spawnedIDs.ContainsKey(partKey))
+                continue;
+
+            if (part.organPartPrefab == null && string.IsNullOrEmpty(part.filePath))
+            {
+                Debug.LogWarning($"⚠️ Missing prefab or file path for {organGroup.organName}/{part.organPartName}");
+                allSpawned = false;
+                continue;
+            }
+
+            int id = -1;
+
+            // ✅ Add this part ↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓
+            if (!string.IsNullOrEmpty(part.filePath))
+            {
+                RuntimeCtScanLoader loader = FindObjectOfType<RuntimeCtScanLoader>();
+                if (loader != null)
+                    id = loader.LoadCtModel(part.filePath);
+            }
+            else if (part.organPartPrefab != null)
+            {
+                id = objectManager.SpawnCTPrefab(part.organPartPrefab, part.organPartName);
+            }
+            // ✅ End of addition ↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑
+
+            if (id != -1)
+            {
+                spawnedIDs[partKey] = id;
+                if (partButtons.TryGetValue(partKey, out Button partBtn))
+                    SetButtonColor(partBtn, true);
+            }
+            else
+            {
+                allSpawned = false;
+            }
+        }
+
+        // ✅ Mark group as fully spawned if all loaded successfully
+        if (allSpawned)
+        {
+            spawnedIDs[fullKey] = -1;
+            SetButtonColor(button, true);
+            Debug.Log($"✅ Fully spawned organ group: {organGroup.organName}");
         }
         else
         {
-            // 🔺 Spawn all parts
-            foreach (OrganPartData part in organGroup.parts)
-            {
-                if (part.organPartPrefab != null)
-                {
-                    int id = objectManager.SpawnCTPrefab(part.organPartPrefab, part.organPartName);
-                    spawnedIDs[(organGroup.organName, part.organPartName)] = id;
-
-                    GameObject obj = objectManager.GetObjectByID(id);
-                    if (obj != null)
-                    {
-                        var refComp = obj.GetComponent<OrganDataReference>() ?? obj.AddComponent<OrganDataReference>();
-                        refComp.partData = part;
-                        refComp.groupData = organGroup;
-                    }
-                }
-            }
-
-            spawnedIDs[key] = -1; // mark as full
-            SetButtonColor(button, true);
-            Debug.Log($"✅ Spawned full organ: {organGroup.organName}");
+            SetButtonColor(button, false);
+            Debug.Log($"🟡 Partially spawned organ group: {organGroup.organName}");
         }
     }
+
+
 
     // ---------------------------------------------------------------------
     // 🧩 TOGGLE: Individual Organ Part
@@ -172,39 +221,55 @@ public class OrganLibraryManager : MonoBehaviour
     {
         var key = (organGroup.organName, part.organPartName);
 
+        // 🔻 Delete existing
         if (spawnedIDs.ContainsKey(key))
         {
-            // 🔻 Delete existing
             int id = spawnedIDs[key];
             objectManager.RemoveCTObject(id);
             spawnedIDs.Remove(key);
             SetButtonColor(button, false);
             Debug.Log($"🗑️ Removed part: {organGroup.organName}/{part.organPartName}");
+            return;
+        }
+
+        // 🔺 Spawn new
+        int newID = -1;
+
+        // ✅ CASE 1: Runtime-loaded file
+        if (!string.IsNullOrEmpty(part.filePath))
+        {
+            RuntimeCtScanLoader loader = FindObjectOfType<RuntimeCtScanLoader>();
+            if (loader != null)
+            {
+                newID = loader.LoadCtModel(part.filePath);
+            }
+            else
+            {
+                Debug.LogError("❌ Could not find RuntimeCtScanLoader in scene!");
+                return;
+            }
+        }
+        // ✅ CASE 2: Preloaded prefab
+        else if (part.organPartPrefab != null)
+        {
+            newID = objectManager.SpawnCTPrefab(part.organPartPrefab, part.organPartName);
         }
         else
         {
-            // 🔺 Spawn new
-            if (part.organPartPrefab == null)
-            {
-                Debug.LogWarning($"⚠️ Missing prefab for {organGroup.organName}/{part.organPartName}");
-                return;
-            }
+            Debug.LogWarning($"⚠️ No prefab or file path for {organGroup.organName}/{part.organPartName}");
+            return;
+        }
 
-            int id = objectManager.SpawnCTPrefab(part.organPartPrefab, part.organPartName);
-            spawnedIDs[key] = id;
-
-            GameObject obj = objectManager.GetObjectByID(id);
-            if (obj != null)
-            {
-                var refComp = obj.GetComponent<OrganDataReference>() ?? obj.AddComponent<OrganDataReference>();
-                refComp.partData = part;
-                refComp.groupData = organGroup;
-            }
-
+        if (newID != -1)
+        {
+            spawnedIDs[key] = newID;
             SetButtonColor(button, true);
-            Debug.Log($"✅ Spawned part: {organGroup.organName}/{part.organPartName}");
+            Debug.Log($"✅ Spawned runtime organ part: {organGroup.organName}/{part.organPartName}");
         }
     }
+
+
+    
 
     // ---------------------------------------------------------------------
     // 🔹 My Models Section (unchanged)

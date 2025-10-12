@@ -1,6 +1,7 @@
 ﻿using UnityEngine;
 using System.IO;
-using Dummiesman; // Runtime OBJ Importer namespace
+using System.Collections.Generic;
+using Dummiesman;
 
 public class RuntimeCtScanLoader : MonoBehaviour
 {
@@ -8,20 +9,13 @@ public class RuntimeCtScanLoader : MonoBehaviour
     public string editorModelsFolder = "Editor_CT_Models";
     public string buildModelsFolder = "Build_CT_Models";
     public string androidModelsFolder = "Android_CT_Models";
-    public string componentsPrefabPath = "Prefab/CT Scan Components"; // must be in Resources folder
 
-    private GameObject componentsPrefab;
     private GameObject sceneParent;
     private string loadedResultsText = "";
 
     void Start()
     {
         Debug.Log("🚀 RuntimeCtScanLoader starting...");
-
-        componentsPrefab = Resources.Load<GameObject>(componentsPrefabPath);
-        Debug.Log(componentsPrefab != null 
-            ? $"✅ Loaded prefab at Resources/{componentsPrefabPath}" 
-            : $"❌ Could not find prefab at Resources/{componentsPrefabPath}");
 
         // Ensure CT_Model root exists
         sceneParent = GameObject.Find("CT_Model");
@@ -30,104 +24,135 @@ public class RuntimeCtScanLoader : MonoBehaviour
             sceneParent = new GameObject("CT_Model");
             Debug.Log("🆕 Created new CT_Model parent object");
         }
-        else
-        {
-            Debug.Log("📂 Found existing CT_Model parent object");
-        }
 
-        // ✅ Resolve models folder depending on platform
         string fullPath = ResolveModelsPath();
         Debug.Log($"🔍 Looking for CT models in: {fullPath}");
 
-        // ✅ Read text results (if file exists)
+        // Read classifier results (optional)
         ReadResultsFile(fullPath);
 
-        // ✅ Load all OBJ models in folder
-        if (Directory.Exists(fullPath))
-        {
-            string[] files = Directory.GetFiles(fullPath, "*.obj");
-            Debug.Log($"📂 Found {files.Length} OBJ file(s) in {fullPath}");
-
-            foreach (string file in files)
-            {
-                Debug.Log($"➡️ Processing file: {file}");
-                LoadCtModel(file);
-            }
-
-            // CRITICAL STEP: CALL THE ORGAN LIBRARY MANAGER
-            OrganLibraryManager libManager = FindObjectOfType<OrganLibraryManager>();
-            if (libManager != null)
-            {
-                // This call triggers the creation of the 'My Models' content
-                libManager.PopulateUIFromRuntimeLoadDirect();
-            }
-        }
-        else
+        if (!Directory.Exists(fullPath))
         {
             Debug.LogWarning($"⚠️ Models folder not found: {fullPath}");
+            return;
         }
+
+        // ✅ Build dynamic organ groups from subfolders
+        BuildRuntimeOrganLibrary(fullPath);
     }
 
-    // ------------------------------------------------------------
-    // ✅ Function: Load CT Model from .obj file
-    // ------------------------------------------------------------
-    private void LoadCtModel(string filePath)
+    // --------------------------------------------------------------------
+    // ✅ Organ Library Builder (recursively adds each subfolder)
+    // --------------------------------------------------------------------
+    public void BuildRuntimeOrganLibrary(string rootFolder)
     {
-        Debug.Log($"📥 Importing {Path.GetFileName(filePath)}...");
+        string[] subfolders = Directory.GetDirectories(rootFolder);
+        if (subfolders.Length == 0)
+        {
+            Debug.LogWarning($"⚠️ No organ subfolders found in {rootFolder}");
+            return;
+        }
 
+        // Get the OrganLibraryManager reference
+        OrganLibraryManager libManager = FindObjectOfType<OrganLibraryManager>();
+        if (libManager == null)
+        {
+            Debug.LogError("❌ OrganLibraryManager not found in scene.");
+            return;
+        }
+
+        // Create a temporary runtime OrganLibraryData
+        OrganLibraryData runtimeLibrary = ScriptableObject.CreateInstance<OrganLibraryData>();
+        runtimeLibrary.organs = new List<OrganGroupData>();
+
+        foreach (string folder in subfolders)
+        {
+            string organName = Path.GetFileName(folder);
+            Debug.Log($"📁 Building organ group: {organName}");
+
+            OrganGroupData group = new OrganGroupData
+            {
+                organName = organName,
+                parts = new List<OrganPartData>()
+            };
+
+            // Each OBJ in this folder is a "part"
+            string[] objs = Directory.GetFiles(folder, "*.obj");
+            foreach (string objFile in objs)
+            {
+                string partName = Path.GetFileNameWithoutExtension(objFile);
+                group.parts.Add(new OrganPartData
+                {
+                    organPartName = partName,
+                    filePath = objFile
+                });
+            }
+
+            runtimeLibrary.organs.Add(group);
+        }
+
+        Debug.Log($"✅ Built runtime library with {runtimeLibrary.organs.Count} groups.");
+        libManager.PopulateUI(runtimeLibrary);
+    }
+
+    // --------------------------------------------------------------------
+    // ✅ Load individual model file
+    // --------------------------------------------------------------------
+    public int LoadCtModel(string filePath)
+    {
+        if (!File.Exists(filePath))
+        {
+            Debug.LogWarning($"⚠️ File not found: {filePath}");
+            return -1;
+        }
+
+        Debug.Log($"📥 Importing {Path.GetFileName(filePath)}...");
         GameObject imported = new OBJLoader().Load(filePath);
+
         if (imported == null)
         {
             Debug.LogError("❌ Failed to import OBJ file.");
-            return;
+            return -1;
         }
 
-        MeshFilter[] meshFilters = imported.GetComponentsInChildren<MeshFilter>();
-        if (meshFilters.Length == 0)
+        MeshFilter mf = imported.GetComponentInChildren<MeshFilter>();
+        if (mf == null || mf.sharedMesh == null)
         {
-            Debug.LogError("❌ No meshes found in imported OBJ.");
+            Debug.LogError("❌ No mesh found in imported OBJ.");
             Destroy(imported);
-            return;
+            return -1;
         }
 
-        foreach (var mf in meshFilters)
-        {
-            Mesh mesh = mf.sharedMesh;
-            if (mesh == null) continue;
-
-            string objectName = $"{Path.GetFileNameWithoutExtension(filePath)}_{mf.name}";
-            objectName = objectName.Replace("(Clone)", "").Replace("_default", ""); //Clean name
-            CTObjectManager.Instance.SpawnCTObject(objectName, mesh);
-
-            Debug.Log($"✅ Created runtime CT submesh: {objectName}");
-        }
+        Mesh mesh = mf.sharedMesh;
+        string name = Path.GetFileNameWithoutExtension(filePath);
+        int id = CTObjectManager.Instance.SpawnCTObject(name, mesh);
 
         Destroy(imported);
-        Debug.Log($"✅ Finished importing OBJ: {Path.GetFileNameWithoutExtension(filePath)}");
+        Debug.Log($"✅ Spawned runtime object: {name}");
+        return id;
     }
 
-    // ------------------------------------------------------------
-    // ✅ Function: Reads text results from classifier_results.json
-    // ------------------------------------------------------------
+    // --------------------------------------------------------------------
+    // ✅ Read classification results (optional)
+    // --------------------------------------------------------------------
     private void ReadResultsFile(string folderPath)
     {
         string resultsPath = Path.Combine(folderPath, "classifier_results.json");
-
         if (File.Exists(resultsPath))
         {
             loadedResultsText = File.ReadAllText(resultsPath);
             ResultsManager.Instance.DisplayResults(loadedResultsText);
-            Debug.Log($"📖 Loaded results.txt contents:\n{loadedResultsText}");
+            Debug.Log($"📖 Loaded results file:\n{loadedResultsText}");
         }
         else
         {
-            Debug.LogWarning($"⚠️ No results.txt found in {folderPath}");
+            Debug.Log("ℹ️ No classifier results found.");
         }
     }
 
-    // ------------------------------------------------------------
-    // ✅ Function: Determine correct models folder by platform
-    // ------------------------------------------------------------
+    // --------------------------------------------------------------------
+    // ✅ Path resolver
+    // --------------------------------------------------------------------
     private string ResolveModelsPath()
     {
     #if UNITY_EDITOR
