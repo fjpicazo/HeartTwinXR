@@ -13,13 +13,11 @@ from trimesh import repair
 # Run TotalSegmentator v2
 # ---------------------------
 def run_totalsegmentator(ct_path, seg_output_dir, task="total", fast=False):
-    if os.path.exists(seg_output_dir):
-        shutil.rmtree(seg_output_dir)
     os.makedirs(seg_output_dir, exist_ok=True)
 
     print(f"🟢 Running TotalSegmentator v2 ({task}) on {ct_path} ...")
     totalsegmentator(ct_path, seg_output_dir, task=task, fast=fast)
-    print("✅ TotalSegmentator v2 completed.")
+    print(f"✅ TotalSegmentator v2 ({task}) completed.")
     return seg_output_dir
 
 # ---------------------------
@@ -112,7 +110,25 @@ def save_to_obj(verts, faces, output_path, affine=None):
 # ---------------------------
 def main(ct_path, output_dir, segmentation_task="heartchambers_highres"):  
     seg_dir = "scanToObjOutput/segmentationMask"
+    
+
+    # Clear old segmentation masks if exist and clear output dir
+    if os.path.exists(seg_dir):
+        print("🧹 Clearing old segmentation masks...")
+        for f in os.listdir(seg_dir):
+            path = os.path.join(seg_dir, f)
+            try:
+                if os.path.isfile(path) or os.path.islink(path):
+                    os.unlink(path)
+                elif os.path.isdir(path):
+                    shutil.rmtree(path)
+            except Exception as e:
+                print(f"⚠️ Could not delete {path}: {e}")
+    else:
+        os.makedirs(seg_dir, exist_ok=True)
+
     os.makedirs(output_dir, exist_ok=True)
+
     if(segmentation_task == "total"):
         run_totalsegmentator(ct_path, seg_dir, task="total", fast=False)
         run_totalsegmentator(ct_path, seg_dir, task="heartchambers_highres", fast=False)
@@ -122,6 +138,11 @@ def main(ct_path, output_dir, segmentation_task="heartchambers_highres"):
 
     for file in os.listdir(seg_dir):
         if not file.endswith(".nii.gz"):
+            continue
+
+        # 🫀 Skip the base "Heart" segmentation file so we only keep the segmented heart
+        if file.lower().startswith("heart") and file.lower() == "heart.nii.gz":
+            print("⏭️ Skipping overall Heart segmentation (not exporting Heart.obj)")
             continue
 
         label_name = file.replace(".nii.gz", "")
