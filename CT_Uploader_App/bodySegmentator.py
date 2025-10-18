@@ -86,7 +86,7 @@ def save_to_obj(verts, faces, output_path, affine=None):
 
 
 # ---------------------------
-# Main entry — correct label naming
+# Main entry — unified output + skip generic 'heart'
 # ---------------------------
 def main(ct_path, output_dir, segmentation_task="heart"):
     os.makedirs(output_dir, exist_ok=True)
@@ -119,14 +119,17 @@ def main(ct_path, output_dir, segmentation_task="heart"):
         print(f"🧩 Using {len(cmap)} labels for task '{task}'")
 
         spacing = np.abs(np.diag(affine))[:3]
-        task_folder = os.path.join(output_dir, task)
-        os.makedirs(task_folder, exist_ok=True)
 
         for label_id in np.unique(seg_data):
             if label_id == 0:
                 continue
             label_id = int(label_id)
             label_name = cmap.get(label_id, f"{task}_label_{label_id}")
+
+            # ❌ Skip generic "heart" model (from 'total')
+            if label_name.lower() == "heart":
+                print(f"🚫 Skipping '{label_name}' (generic heart model)")
+                continue
 
             print(f"🔹 Meshing {task}: {label_name}")
             mask = seg_data == label_id
@@ -138,12 +141,12 @@ def main(ct_path, output_dir, segmentation_task="heart"):
                 verts, faces, _, _ = measure.marching_cubes(
                     smoothed, level=0.5, spacing=spacing, gradient_direction="descent"
                 )
-                out_path = os.path.join(task_folder, f"{label_name}.obj")
+                out_path = os.path.join(output_dir, f"{label_name}.obj")
                 save_to_obj(verts, faces, out_path, affine=affine)
             except Exception as e:
                 print(f"❌ Failed to mesh {label_name}: {e}")
 
-    print("✅ All segmentations processed and named correctly.")
+    print("✅ All segmentations processed, merged into one folder, and cleaned.")
     return True
 
 
