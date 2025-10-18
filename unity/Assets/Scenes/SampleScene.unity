@@ -6164,7 +6164,6 @@ MonoBehaviour:
   editorModelsFolder: Editor_CT_Models
   buildModelsFolder: Build_CT_Models
   androidModelsFolder: Android_CT_Models
-  componentsPrefabPath: Prefab/CT Scan Components
 --- !u!1 &1136667637
 GameObject:
   m_ObjectHideFlags: 0
@@ -8638,7 +8637,7 @@ PrefabInstance:
     - target: {fileID: 23481683631372944, guid: 2619ececdb14aea42a9a5ea90854b3d3, type: 3}
       propertyPath: 'm_Materials.Array.data[0]'
       value: 
-      objectReference: {fileID: 2100000, guid: 54161d75d68c76d47ac01572c964f8bc, type: 2}
+      objectReference: {fileID: 2100000, guid: 842f1b88643f1bb458ba6243088e344e, type: 2}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []

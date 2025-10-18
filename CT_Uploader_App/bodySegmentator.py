@@ -110,11 +110,15 @@ def save_to_obj(verts, faces, output_path, affine=None):
 # ---------------------------
 # Main
 # ---------------------------
-def main(ct_path, output_dir):  
+def main(ct_path, output_dir, segmentation_task="heartchambers_highres"):  
     seg_dir = "scanToObjOutput/segmentationMask"
     os.makedirs(output_dir, exist_ok=True)
-
-    run_totalsegmentator(ct_path, seg_dir, task="heartchambers_highres", fast=False)
+    if(segmentation_task == "total"):
+        run_totalsegmentator(ct_path, seg_dir, task="total", fast=False)
+        run_totalsegmentator(ct_path, seg_dir, task="heartchambers_highres", fast=False)
+    elif(segmentation_task == "heart"):
+        run_totalsegmentator(ct_path, seg_dir, task="heartchambers_highres", fast=False)
+    
 
     for file in os.listdir(seg_dir):
         if not file.endswith(".nii.gz"):

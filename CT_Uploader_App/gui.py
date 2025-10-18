@@ -52,36 +52,30 @@ def run_in_background(nifti_path, export_folder, classifier_output_path):
             import json
 
             healthy_res = run_healthy_vs_sick(nifti_path)
-
-            # Always start with a dictionary
             final_result = {"healthy_vs_sick": healthy_res}
 
-            # --- Step 2: If sick, run ASD/VSD model ---
             if healthy_res.get("is_sick"):
                 print("🧠 Running ASD/VSD classifier...")
                 detailed = run_ai_classifier(nifti_path)
                 final_result["asd_vsd_result"] = detailed
-
-                # 🩺 Show ONLY the ASD/VSD result
                 detected_text = detailed["predicted"]
             else:
-                # 💚 Show ONLY 'Healthy'
                 detected_text = healthy_res["label"]
 
-                # --- Step 3: Write unified JSON ---
-                json_path = os.path.join(export_folder, "classifier_results.json")
-                with open(json_path, "w") as jf:
-                    json.dump(final_result, jf, indent=2)
+            json_path = os.path.join(export_folder, "classifier_results.json")
+            with open(json_path, "w") as jf:
+                json.dump(final_result, jf, indent=2)
 
-                print(f"🗂 JSON results saved to {json_path}")
-                print(f"✅ Final detected: {detected_text}")
+            print(f"🗂 JSON results saved to {json_path}")
+            print(f"✅ Final detected: {detected_text}")
 
+            # --- segmentation mode check ---
+            selected_mode = seg_mode.get()
+            print(f"🩻 Running segmentation mode: {selected_mode}")
 
-                # --- Step 4: Segment and save results ---
-                exported = segment_to_objs(nifti_path, export_folder)
+            exported = segment_to_objs(nifti_path, export_folder,selected_mode)
+            root.after(0, on_success, exported, export_folder, detected_text)
 
-                # --- Step 5: Update GUI ---
-                root.after(0, on_success, exported, export_folder, detected_text)
         except Exception as e:
             root.after(0, on_error, e)
         finally:
@@ -120,20 +114,31 @@ def launch_project():
 #  GUI setup
 # --------------------------------------------------------------
 def main():
-    global root, browse_btn, status_var
+    global root, browse_btn, status_var, seg_mode
+
     root = tk.Tk()
     root.title(APP_TITLE)
-    root.geometry("380x200")
+    root.geometry("400x260")
 
     tk.Label(root, text="Upload CT Scan (.nii or .nii.gz)").pack(pady=10)
+
+    # --- segmentation mode selector ---
+    seg_mode = tk.StringVar(value="heart")  # default option
+    frame = tk.LabelFrame(root, text="Segmentation Mode", padx=10, pady=5)
+    frame.pack(pady=5)
+
+    tk.Radiobutton(frame, text="Heart Segmentation", variable=seg_mode, value="heart").pack(anchor="w")
+    tk.Radiobutton(frame, text="Total Segmentation", variable=seg_mode, value="total").pack(anchor="w")
+
     browse_btn = tk.Button(root, text="Browse and Upload", command=browse_file, width=25)
-    browse_btn.pack(pady=5)
+    browse_btn.pack(pady=6)
     tk.Button(root, text="Launch Heart Buddy", command=launch_project, width=25).pack(pady=8)
 
     status_var = tk.StringVar(value="Idle.")
     tk.Label(root, textvariable=status_var, fg="gray").pack(pady=8)
 
     root.mainloop()
+
 
 if __name__ == "__main__":
     main()
