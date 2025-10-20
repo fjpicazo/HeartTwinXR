@@ -204,11 +204,13 @@ public class OrganLibraryManager : MonoBehaviour
             spawnedIDs[fullKey] = -1;
             SetButtonColor(button, true);
             Debug.Log($"✅ Fully spawned organ group: {organGroup.organName}");
+            ShowToast($"{organGroup.organName} loaded.", 2.5f);
         }
         else
         {
             SetButtonColor(button, false);
             Debug.Log($"🟡 Partially spawned organ group: {organGroup.organName}");
+            ShowToast($"{organGroup.organName} partially loaded. Check console.", 3f);
         }
     }
 
@@ -265,6 +267,7 @@ public class OrganLibraryManager : MonoBehaviour
             spawnedIDs[key] = newID;
             SetButtonColor(button, true);
             Debug.Log($"✅ Spawned runtime organ part: {organGroup.organName}/{part.organPartName}");
+            ShowToast($"{part.organPartName} loaded.", 2f);
         }
     }
 
@@ -295,4 +298,10 @@ public class OrganLibraryManager : MonoBehaviour
         PopulateUI(loader.runtimeLibrary);
     }
 
+    private static void ShowToast(string message, float seconds)
+    {
+        var toast = ToastNotificationController.Instance;
+        if (toast != null)
+            toast.ShowToast(message, seconds);
+    }
 }
