@@ -1,8 +1,13 @@
 {
   "healthy_vs_sick": {
     "label": "Healthy",
+<<<<<<< HEAD
     "confidence": 0.9862003913149238,
     "raw_prob": 0.013799608685076237,
+=======
+    "confidence": 0.9862003792077303,
+    "raw_prob": 0.013799620792269707,
+>>>>>>> 6ceec61c166022ac7a0cd197e302c0f51f7dbfd1
     "is_sick": false
   }
 }
