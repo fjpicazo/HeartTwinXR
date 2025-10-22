@@ -1,21 +1,25 @@
 using UnityEngine;
 using TMPro;
 using System;
+using System.Collections.Generic;
 
-/// <summary>
-/// Displays the predicted classification result (Healthy / Sick / ASD / VSD)
-/// based on whichever section exists in the classifier_results.json.
-/// </summary>
 public class ResultsManager : MonoBehaviour
 {
     public static ResultsManager Instance { get; private set; }
 
-    [Header("UI References")]
-    public TextMeshProUGUI resultsTMP;
+    [Header("Classifier Board")]
+    [Tooltip("Parent content transform of your scroll view (e.g., ScrollView/Viewport/Content).")]
+    [SerializeField] private Transform boardContent;
+
+    [Tooltip("Prefab that contains two TMP text fields: Folder Name + Result Text.")]
+    [SerializeField] private GameObject resultPanelPrefab;
+
+    // Track per-folder panels + raw json
+    private readonly Dictionary<string, ResultPanelUI> _panelsByFolder = new();
+    private readonly Dictionary<string, string> _rawByFolder = new();
 
     [Header("Debug")]
-    [TextArea(3, 10)]
-    public string currentResultsRaw;
+    [TextArea(3, 10)] public string currentResultsRaw;
 
     void Awake()
     {
@@ -27,42 +31,121 @@ public class ResultsManager : MonoBehaviour
         Instance = this;
     }
 
-    public void DisplayResults(string input)
+    // ----------------------------------------------------------------
+    // PUBLIC API
+    // ----------------------------------------------------------------
+
+    /// <summary>
+    /// Create/Update the classifier panel for a specific folder.
+    /// </summary>
+    /// <param name="folderName">Folder id/display name (e.g., case folder)</param>
+    /// <param name="inputJson">classifier_results.json contents</param>
+    public void DisplayResults(string folderName, string inputJson)
     {
-        if (string.IsNullOrEmpty(input))
+        if (string.IsNullOrEmpty(folderName))
         {
-            Debug.LogWarning("⚠️ Tried to display empty results text.");
+            Debug.LogWarning("⚠️ DisplayResults: folderName is null/empty.");
             return;
         }
 
-        currentResultsRaw = input;
-        string displayText;
+        if (string.IsNullOrEmpty(inputJson))
+        {
+            Debug.LogWarning($"⚠️ DisplayResults: empty JSON for folder '{folderName}'.");
+            return;
+        }
 
+        currentResultsRaw = inputJson;        // legacy
+        _rawByFolder[folderName] = inputJson; // per-folder
+
+        string displayText;
         try
         {
-            UnifiedResults parsed = JsonUtility.FromJson<UnifiedResults>(input);
+            UnifiedResults parsed = JsonUtility.FromJson<UnifiedResults>(inputJson);
             displayText = FormatResults(parsed);
         }
         catch (Exception e)
         {
-            Debug.LogWarning($"⚠️ Failed to parse classifier results JSON: {e.Message}");
-            displayText = input; // fallback to raw JSON
+            Debug.LogWarning($"⚠️ Failed to parse classifier results JSON for '{folderName}': {e.Message}");
+            displayText = inputJson; // fallback to raw JSON
         }
 
-        if (resultsTMP != null)
-            resultsTMP.text = displayText;
-        else
-            Debug.LogWarning("⚠️ No UI text components assigned to ResultsManager.");
+        // Create / update the folder panel
+        UpsertPanel(folderName, displayText);
     }
 
+    /// <summary>
+    /// Remove a single folder's classifier panel (e.g., when its objects are unloaded).
+    /// </summary>
+    public void RemoveFolderPanel(string folderName)
+    {
+        if (string.IsNullOrEmpty(folderName)) return;
+
+        if (_panelsByFolder.TryGetValue(folderName, out var panel) && panel != null)
+        {
+            Destroy(panel.gameObject);
+        }
+        _panelsByFolder.Remove(folderName);
+        _rawByFolder.Remove(folderName);
+
+    }
+
+    /// <summary>
+    /// Helper you can call from your OrganLibraryManager on unload.
+    /// </summary>
+    public void NotifyFolderUnloaded(string folderName)
+    {
+        RemoveFolderPanel(folderName);
+    }
+
+    /// <summary>
+    /// Remove all panels + legacy text.
+    /// </summary>
     public void ClearResults()
     {
         currentResultsRaw = "";
-        if (resultsTMP != null) resultsTMP.text = "";
+
+        foreach (var kvp in _panelsByFolder)
+        {
+            if (kvp.Value) Destroy(kvp.Value.gameObject);
+        }
+        _panelsByFolder.Clear();
+        _rawByFolder.Clear();
+    }
+
+    // ----------------------------------------------------------------
+    // INTERNALS
+    // ----------------------------------------------------------------
+
+    private void UpsertPanel(string folderName, string displayText)
+    {
+        if (boardContent == null || resultPanelPrefab == null)
+        {
+            Debug.LogWarning("⚠️ ResultsManager: boardContent or resultPanelPrefab not assigned.");
+            return;
+        }
+
+        // Update if exists
+        if (_panelsByFolder.TryGetValue(folderName, out var existing) && existing != null)
+        {
+            existing.Set(folderName, displayText);
+            return;
+        }
+
+        // Create new
+        GameObject go = Instantiate(resultPanelPrefab, boardContent);
+        var ui = go.GetComponent<ResultPanelUI>();
+        if (ui == null)
+        {
+            Debug.LogWarning("⚠️ ResultPanelPrefab missing ResultPanelUI component.");
+            return;
+        }
+
+        ui.Set(folderName, displayText);
+        _panelsByFolder[folderName] = ui;
     }
 
     // ------------------------------------------------------------
-    // INTERNAL STRUCTS + HELPERS
+    // JSON STRUCTS + FORMATTER (same logic you had)
     // ------------------------------------------------------------
 
     [Serializable]
@@ -102,7 +185,7 @@ public class ResultsManager : MonoBehaviour
         string label;
         float confidence = 0f;
 
-        // 🧠 If ASD/VSD results exist → use that
+        // If ASD/VSD exists, prefer that
         if (data.asd_vsd_result != null && !string.IsNullOrEmpty(data.asd_vsd_result.predicted))
         {
             label = data.asd_vsd_result.predicted;
@@ -110,15 +193,11 @@ public class ResultsManager : MonoBehaviour
         }
         else
         {
-            // 💚 Otherwise just Healthy/Sick
             label = data.healthy_vs_sick.label;
             confidence = data.healthy_vs_sick.confidence;
         }
 
-        // 🤍 Always use white text
         const string color = "#FFFFFF";
-
-        // 🧾 Display with two decimal places
         return $"<b>Predicted:</b> <color={color}>{label}</color> ({confidence * 100f:F2}%)";
     }
 

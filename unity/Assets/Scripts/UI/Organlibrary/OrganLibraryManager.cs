@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using System.Collections.Generic;
+using System.IO;
 
 public class OrganLibraryManager : MonoBehaviour
 {
@@ -152,6 +153,10 @@ public class OrganLibraryManager : MonoBehaviour
 
             SetButtonColor(button, false);
             Debug.Log($"🗑️ Deleted full organ: {organGroup.organName}");
+
+            // ✅ NEW: remove classifier panel when group becomes empty
+            RemoveResultsForGroup(organGroup);
+
             return;
         }
 
@@ -173,7 +178,6 @@ public class OrganLibraryManager : MonoBehaviour
 
             int id = -1;
 
-            // ✅ Add this part ↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓↓
             if (!string.IsNullOrEmpty(part.filePath))
             {
                 RuntimeCtScanLoader loader = FindObjectOfType<RuntimeCtScanLoader>();
@@ -184,7 +188,6 @@ public class OrganLibraryManager : MonoBehaviour
             {
                 id = objectManager.SpawnCTPrefab(part.organPartPrefab, part.organPartName);
             }
-            // ✅ End of addition ↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑↑
 
             if (id != -1)
             {
@@ -198,13 +201,15 @@ public class OrganLibraryManager : MonoBehaviour
             }
         }
 
-        // ✅ Mark group as fully spawned if all loaded successfully
         if (allSpawned)
         {
             spawnedIDs[fullKey] = -1;
             SetButtonColor(button, true);
             Debug.Log($"✅ Fully spawned organ group: {organGroup.organName}");
             ShowToast($"{organGroup.organName} loaded.", 2.5f);
+
+            // ✅ NEW: show classifier panel if that folder has results
+            ShowResultsForGroupIfPresent(organGroup);
         }
         else
         {
@@ -223,21 +228,27 @@ public class OrganLibraryManager : MonoBehaviour
     {
         var key = (organGroup.organName, part.organPartName);
 
-        // 🔻 Delete existing
+        // --- Delete existing
         if (spawnedIDs.ContainsKey(key))
         {
-            int id = spawnedIDs[key];
-            objectManager.RemoveCTObject(id);
+            objectManager.RemoveCTObject(spawnedIDs[key]);
             spawnedIDs.Remove(key);
             SetButtonColor(button, false);
             Debug.Log($"🗑️ Removed part: {organGroup.organName}/{part.organPartName}");
+
+            // ✅ NEW: if no parts remain for this group, remove panel
+            if (!GroupHasAnySpawned(organGroup.organName))
+            {
+                RemoveResultsForGroup(organGroup);
+            }
             return;
         }
 
-        // 🔺 Spawn new
+        // --- Spawn new
+        bool hadAnyBefore = GroupHasAnySpawned(organGroup.organName); // ✅ NEW
+
         int newID = -1;
 
-        // ✅ CASE 1: Runtime-loaded file
         if (!string.IsNullOrEmpty(part.filePath))
         {
             RuntimeCtScanLoader loader = FindObjectOfType<RuntimeCtScanLoader>();
@@ -251,7 +262,6 @@ public class OrganLibraryManager : MonoBehaviour
                 return;
             }
         }
-        // ✅ CASE 2: Preloaded prefab
         else if (part.organPartPrefab != null)
         {
             newID = objectManager.SpawnCTPrefab(part.organPartPrefab, part.organPartName);
@@ -268,8 +278,15 @@ public class OrganLibraryManager : MonoBehaviour
             SetButtonColor(button, true);
             Debug.Log($"✅ Spawned runtime organ part: {organGroup.organName}/{part.organPartName}");
             ShowToast($"{part.organPartName} loaded.", 2f);
+
+            // ✅ NEW: if this is the first spawned part for the group, show panel
+            if (!hadAnyBefore)
+            {
+                ShowResultsForGroupIfPresent(organGroup);
+            }
         }
     }
+
 
 
     
@@ -303,5 +320,37 @@ public class OrganLibraryManager : MonoBehaviour
         var toast = ToastNotificationController.Instance;
         if (toast != null)
             toast.ShowToast(message, seconds);
+    }
+
+    // Add inside OrganLibraryManager class
+
+private bool GroupHasAnySpawned(string groupName)
+{
+    foreach (var kv in spawnedIDs)
+        if (kv.Key.Item1 == groupName) return true;
+    return false;
+}
+
+    private string TryGetFolderPathForGroup(OrganGroupData organGroup)
+    {
+        // Prefer any runtime-loaded file path; they all share the same folder
+        foreach (var p in organGroup.parts)
+            if (!string.IsNullOrEmpty(p.filePath))
+                return Path.GetDirectoryName(p.filePath);
+        return null; // preloaded prefabs only
+    }
+
+    private void ShowResultsForGroupIfPresent(OrganGroupData organGroup)
+    {
+        string folderPath = TryGetFolderPathForGroup(organGroup);
+        if (string.IsNullOrEmpty(folderPath)) return; // nothing to read
+
+        var loader = FindObjectOfType<RuntimeCtScanLoader>();
+        loader?.ShowFolderResultsIfAny(folderPath, organGroup.organName);
+    }
+
+    private void RemoveResultsForGroup(OrganGroupData organGroup)
+    {
+        ResultsManager.Instance?.NotifyFolderUnloaded(organGroup.organName);
     }
 }
