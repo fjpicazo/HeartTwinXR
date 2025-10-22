@@ -115,7 +115,10 @@ def _rotate_normals(normals: np.ndarray, alignment: AlignmentResult) -> np.ndarr
 def _closest_point_kdtree(template: trimesh.Trimesh, points: np.ndarray, k: int = 8) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     triangles = template.triangles
     centroids = template.triangles_center
-    tree = trimesh.kdtree.KDTree(centroids)
+    
+    # Use scipy's spatial KDTree instead of trimesh's
+    from scipy.spatial import cKDTree
+    tree = cKDTree(centroids)
     closest_points = np.zeros_like(points)
     distances = np.zeros(len(points))
     face_ids = np.full(len(points), -1, dtype=np.int64)
@@ -215,8 +218,27 @@ def _project_onto_template(
 
 def _compute_vertex_adjacency(mesh: trimesh.Trimesh) -> Tuple[np.ndarray, np.ndarray]:
     adjacency = mesh.vertex_adjacency_graph
-    indptr = adjacency.indptr
-    neighbours = adjacency.indices
+    
+    # Handle both scipy.sparse and NetworkX graph formats
+    if hasattr(adjacency, 'indptr'):
+        # scipy.sparse format
+        indptr = adjacency.indptr
+        neighbours = adjacency.indices
+    else:
+        # NetworkX format - convert to sparse format
+        import scipy.sparse as sp
+        n_vertices = len(mesh.vertices)
+        rows, cols = [], []
+        for vertex_idx in range(n_vertices):
+            if vertex_idx in adjacency:
+                for neighbor in adjacency[vertex_idx]:
+                    rows.append(vertex_idx)
+                    cols.append(neighbor)
+        sparse_matrix = sp.coo_matrix(([1] * len(rows), (rows, cols)), shape=(n_vertices, n_vertices))
+        sparse_matrix = sparse_matrix.tocsr()
+        indptr = sparse_matrix.indptr
+        neighbours = sparse_matrix.indices
+    
     return indptr, neighbours
 
 

@@ -9,7 +9,7 @@ import trimesh
 import os
 import time
 
-from uv_mapping import (
+from .uv_mapping import (
     UVTransferSettings,
     cylindrical_uv,
     ensure_texture_visual,
@@ -33,7 +33,13 @@ else:
     )
 
 DEFAULT_TEMPLATE_PATHS: Dict[str, Path] = {
-    "aorta": _DEFAULT_AORTA_TEMPLATE
+    "aorta": _DEFAULT_AORTA_TEMPLATE,
+    "heart_atrium_left": Path(__file__).resolve().parents[2] / "unity" / "Assets" / "CT_Model_UVs" / "uvLeftAtrium.obj",
+    "heart_ventricle_left": Path(__file__).resolve().parents[2] / "unity" / "Assets" / "CT_Model_UVs" / "uvLeftVentricle.obj",
+    "heart_myocardium": Path(__file__).resolve().parents[2] / "unity" / "Assets" / "CT_Model_UVs" / "uvMyocardium.obj",
+    "pulmonary_artery": Path(__file__).resolve().parents[2] / "unity" / "Assets" / "CT_Model_UVs" / "uvPulmonaryArtery.obj",
+    "heart_atrium_right": Path(__file__).resolve().parents[2] / "unity" / "Assets" / "CT_Model_UVs" / "uvRightAtrium.obj",
+    "heart_ventricle_right": Path(__file__).resolve().parents[2] / "unity" / "Assets" / "CT_Model_UVs" / "uvRightVentricle.obj",
 }
 
 class MedicalImagingPipeline:
@@ -518,7 +524,9 @@ class MedicalImagingPipeline:
 
     def _apply_uv_transfer(self, mesh: trimesh.Trimesh, organ: str) -> trimesh.Trimesh:
         organ_key = organ.lower()
-        if organ_key != "aorta":
+        
+        # Check if we have a UV template for this organ
+        if organ_key not in self._uv_template_paths:
             return mesh
 
         template = self._get_uv_template(organ_key)

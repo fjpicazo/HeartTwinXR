@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 import trimesh
 
-from backend.api.uv_mapping import (
+from api.uv_mapping import (
     UVTransferSettings,
     _apply_alignment,
     _compute_alignment,
