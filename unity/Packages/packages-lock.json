@@ -306,13 +306,6 @@
       "dependencies": {},
       "hash": "d741912bfeaad8da4fe0f258f4f3eefe1fe7b3f3"
     },
-    "eu.netherlands3d.poly2tri": {
-      "version": "https://github.com/Netherlands3D/poly2tri.git",
-      "depth": 0,
-      "source": "git",
-      "dependencies": {},
-      "hash": "38a1c9f10f1fba2394f3b20eed60920a1ffef3b4"
-    },
     "com.unity.modules.accessibility": {
       "version": "1.0.0",
       "depth": 0,
