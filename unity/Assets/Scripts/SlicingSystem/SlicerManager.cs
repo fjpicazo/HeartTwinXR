@@ -207,42 +207,81 @@ public class SlicerManager : MonoBehaviour
         GameObject wrappedBottom = null;
 
         // --- Handle Top Hull ---
-        GameObject top = hull.CreateUpperHull(mfObj);
-        if (top != null)
-        {
-            CopyTransform(mf.transform, top.transform);
-            top.name = target.name + "_Top";
+GameObject top = hull.CreateUpperHull(mfObj);
+if (top != null)
+{
+    CopyTransform(mf.transform, top.transform);
+    top.name = target.name + "_Top";
 
-            RemoveCaps(top);
+    RemoveCaps(top); // keep it open
 
-            // Extract mesh/material before destroying the temporary hull
-            Mesh topMesh = top.GetComponentInChildren<MeshFilter>().sharedMesh;
+    Mesh topMesh = top.GetComponentInChildren<MeshFilter>().sharedMesh;
 
-            Destroy(top); // remove temporary EzySlice hull
+    // 🔵 ADD: hole-aware cap on the top half
+    {
+        // localPlane was computed in mfObj (original) space. topMesh is in 'top' local space,
+        // but EzySlice clones keep vertex positions in the same local as the source child MeshFilter
+        // so we can reuse the same local plane expressed in that mesh space.
+        Vector3 planePointLocal = localPoint;    // already mfObj-local
+        Vector3 planeNormalLocal = localNormal;  // already mfObj-local
 
-            // Spawn using CTObjectManager
-            wrappedTop = ctObjectManager.SpawnCTObjectChild(top.name, topMesh, target, target.GetComponentInChildren<Renderer>().sharedMaterial);
+        // If the MeshFilter inside 'top' is not the same space as mfObj, transform the plane accordingly:
+        // (This is usually unnecessary with EzySlice, but keep for safety)
+        var topMF = top.GetComponentInChildren<MeshFilter>();
+        var from = mfObj.transform; var to = topMF.transform;
+        var M = to.worldToLocalMatrix * from.localToWorldMatrix;
+        planePointLocal = M.MultiplyPoint3x4(planePointLocal);
+        planeNormalLocal = M.MultiplyVector(planeNormalLocal).normalized;
 
-            StartCoroutine(AssignConvexColliderSafely(wrappedTop, 0.001f));
-        }
+        HoleAwareCapper.AddCapWithHoles(topMesh, planePointLocal, planeNormalLocal, flipNormal:false);
+    }
 
-        // --- Handle Bottom Hull ---
-        GameObject bottom = hull.CreateLowerHull(mfObj);
-        if (bottom != null)
-        {
-            CopyTransform(mf.transform, bottom.transform);
-            bottom.name = target.name + "_Bottom";
+    Destroy(top); // remove temporary hull
 
-            RemoveCaps(bottom);
+    // Spawn wrapped
+    wrappedTop = ctObjectManager.SpawnCTObjectChild(
+        top.name, 
+        topMesh, 
+        target, 
+        target.GetComponentInChildren<Renderer>().sharedMaterial);
 
-            Mesh bottomMesh = bottom.GetComponentInChildren<MeshFilter>().sharedMesh;
+    StartCoroutine(AssignConvexColliderSafely(wrappedTop, 0.001f));
+}
 
-            Destroy(bottom); // remove temporary EzySlice hull
+// --- Handle Bottom Hull ---
+GameObject bottom = hull.CreateLowerHull(mfObj);
+if (bottom != null)
+{
+    CopyTransform(mf.transform, bottom.transform);
+    bottom.name = target.name + "_Bottom";
 
-            wrappedBottom = ctObjectManager.SpawnCTObjectChild(bottom.name, bottomMesh, target, target.GetComponentInChildren<Renderer>().sharedMaterial);
+    RemoveCaps(bottom);
 
-            StartCoroutine(AssignConvexColliderSafely(wrappedBottom, 0.001f));
-        }
+    Mesh bottomMesh = bottom.GetComponentInChildren<MeshFilter>().sharedMesh;
+
+    // 🔵 ADD: hole-aware cap on the bottom half (flip normal)
+    {
+        var bottomMF = bottom.GetComponentInChildren<MeshFilter>();
+        Vector3 planePointLocal = localPoint;
+        Vector3 planeNormalLocal = localNormal;
+        var M = bottomMF.transform.worldToLocalMatrix * mfObj.transform.localToWorldMatrix;
+        planePointLocal = M.MultiplyPoint3x4(planePointLocal);
+        planeNormalLocal = M.MultiplyVector(planeNormalLocal).normalized;
+
+        HoleAwareCapper.AddCapWithHoles(bottomMesh, planePointLocal, planeNormalLocal, flipNormal:true);
+    }
+
+    Destroy(bottom);
+
+    wrappedBottom = ctObjectManager.SpawnCTObjectChild(
+        bottom.name, 
+        bottomMesh, 
+        target, 
+        target.GetComponentInChildren<Renderer>().sharedMaterial);
+
+    StartCoroutine(AssignConvexColliderSafely(wrappedBottom, 0.001f));
+}
+
 
         // Add record to slicer history
         slicerHistory.AddRecord(target, wrappedTop, wrappedBottom);
