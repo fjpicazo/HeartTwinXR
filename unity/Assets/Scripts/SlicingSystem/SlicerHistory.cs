@@ -34,6 +34,7 @@ public class SlicerHistory : MonoBehaviour
         if (history.Count == 0)
         {
             Debug.Log("No slice history to undo.");
+            ToastNotificationController.Instance?.ShowToast("No slices to undo.", 2f);
             return;
         }
 
@@ -65,6 +66,7 @@ public class SlicerHistory : MonoBehaviour
 
 
         history.RemoveLast();
+        ToastNotificationController.Instance?.ShowToast("Slice undone.", 2f);
     }
 
 

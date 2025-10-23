@@ -16,6 +16,32 @@ public class CTObjectManager : MonoBehaviour
     public Material defaultMaterial;
     public HeartBeatController heartBeatController;
 
+    // --- Material Color Coding ---
+    [Header("Material Color Coding")]
+    public Material[] segmentColorMaterials; // Assign your 7 Color 1-7 materials here
+    public Material standardFleshMaterial;   // Assign the 'standardFlesh' material here
+
+    private bool isColorCoded = true; // State tracker: Starts in color mode
+
+    private Color[] segmentColorPalette = new Color[]
+    {
+        new Color(1.0f, 0.4f, 0.0f),  // Bright Orange
+        new Color(0.0f, 0.6f, 1.0f),  // Bright Blue
+        new Color(0.6f, 0.0f, 0.6f),  // Deep Violet/Magenta
+        new Color(0.6f, 1.0f, 0.0f),  // Lime Green
+        new Color(1.0f, 1.0f, 0.0f),  // Bright Yellow
+        new Color(0.0f, 1.0f, 0.75f), // Light Teal
+        new Color(1.0f, 0.0f, 0.66f)   // Deep Pink/Fuschia
+    };
+    private int colorIndex = 0; // Counter to cycle through the palette
+
+    // CRITICAL: Dictionaries to store state for restoration
+    private Dictionary<Renderer, MaterialPropertyBlock> originalBlocks =
+        new Dictionary<Renderer, MaterialPropertyBlock>();
+    private Dictionary<Renderer, Material> originalBaseMaterials =
+        new Dictionary<Renderer, Material>();
+    // ----------------------------
+
     private List<GameObject> ctObjects = new List<GameObject>();
 
     // 🔹 ID-based tracking
@@ -49,8 +75,6 @@ public class CTObjectManager : MonoBehaviour
         return RegisterAndReturnID(obj);
     }
 
-
-    // Spawn child using parent
     public GameObject SpawnCTObjectChild(string name, Mesh mesh, GameObject parent, Material mat = null)
     {
         if (parent == null)
@@ -74,7 +98,6 @@ public class CTObjectManager : MonoBehaviour
 
         if (parentID == -1)
         {
-            // If the parent wasn’t registered yet, register it now
             parentID = RegisterAndReturnID(parent);
             Debug.Log($"ℹ️ Auto-registered parent '{parent.name}' with new ID: {parentID}");
         }
@@ -89,7 +112,6 @@ public class CTObjectManager : MonoBehaviour
     }
 
 
-    // Spawn child using ID
     public GameObject SpawnCTObjectChild(string name, Mesh mesh, int parentID, Material mat = null)
     {
         if (!idToObject.TryGetValue(parentID, out GameObject parent))
@@ -100,7 +122,6 @@ public class CTObjectManager : MonoBehaviour
 
         GameObject obj = SpawnCTObjectInternal(name, mesh, parent, mat, true);
 
-        // Track under parent ID
         if (!idToChildren.ContainsKey(parentID))
             idToChildren[parentID] = new List<GameObject>();
         idToChildren[parentID].Add(obj);
@@ -121,6 +142,7 @@ public class CTObjectManager : MonoBehaviour
         );
         obj.name = name;
 
+        // Apply mesh and unique color/material
         ApplyMeshAndMaterial(obj, mesh, mat);
 
         if (isChild)
@@ -183,10 +205,44 @@ public class CTObjectManager : MonoBehaviour
         MeshRenderer mr = renderChild.GetComponent<MeshRenderer>();
         if (mr == null) mr = renderChild.gameObject.AddComponent<MeshRenderer>();
 
-        if (mat != null)
-            MaterialManager.Instance.ApplyMaterial(obj, mat);
+        // --- STEP 1: Apply Base Material ---
+        Renderer rend = mr;
+        if (segmentColorMaterials.Length > 0)
+        {
+            // Apply the cycling material
+            Material assignedBaseMat = segmentColorMaterials[colorIndex % segmentColorMaterials.Length];
+            mr.sharedMaterial = assignedBaseMat;
+
+            // CRITICAL: Store the assigned base material reference
+            originalBaseMaterials[rend] = assignedBaseMat;
+        }
+        else if (mat != null)
+        {
+            mr.sharedMaterial = mat;
+        }
         else
-            MaterialManager.Instance.ApplyMaterial(obj, obj.name);
+        {
+            mr.sharedMaterial = defaultMaterial;
+        }
+
+        // --- STEP 2: Apply Unique Color via MaterialPropertyBlock ---
+
+        if (segmentColorPalette.Length > 0)
+        {
+            // Get the color for this segment and advance the index
+            Color uniqueColor = segmentColorPalette[colorIndex % segmentColorPalette.Length];
+            colorIndex++;
+
+            // Create and set the Property Block
+            MaterialPropertyBlock block = new MaterialPropertyBlock();
+            block.SetColor("_Color", uniqueColor);
+
+            // Apply the block to the renderer
+            rend.SetPropertyBlock(block);
+
+            // Store the block reference for later material toggling
+            originalBlocks[rend] = block;
+        }
     }
 
     private void ApplyMeshCollider(GameObject obj)
@@ -201,6 +257,50 @@ public class CTObjectManager : MonoBehaviour
         if (mc == null) mc = obj.AddComponent<MeshCollider>();
         mc.sharedMesh = mf.sharedMesh;
     }
+
+    // --- Material Switching Logic ---
+    /// <summary>
+    /// Toggles between the color-coded (unique color per segment) and the single flesh texture view.
+    /// </summary>
+    public void ToggleColorMode()
+    {
+        isColorCoded = !isColorCoded;
+
+        foreach (GameObject obj in ctObjects)
+        {
+            Renderer rend = obj.GetComponentInChildren<Renderer>();
+            if (rend == null) continue;
+
+            if (isColorCoded)
+            {
+                // SWITCH TO COLORS: Restore the unique color block AND original base material
+
+                // 1. Restore the base segment color material (Color 1, Color 2, etc.)
+                if (originalBaseMaterials.ContainsKey(rend))
+                {
+                    rend.sharedMaterial = originalBaseMaterials[rend];
+                }
+
+                // 2. Restore the unique color block (This restores the custom tint)
+                if (originalBlocks.ContainsKey(rend))
+                {
+                    rend.SetPropertyBlock(originalBlocks[rend]);
+                }
+            }
+            else
+            {
+                // SWITCH TO FLESH: Apply the single flesh material
+                if (standardFleshMaterial != null)
+                {
+                    // Restore the base shared material to the universal flesh texture
+                    rend.sharedMaterial = standardFleshMaterial;
+                }
+                // Clear the property block to ensure the flesh texture's color is fully visible
+                rend.SetPropertyBlock(null);
+            }
+        }
+    }
+    // -----------------------------------
 
     public void RegisterCTObject(GameObject obj)
     {
@@ -233,7 +333,7 @@ public class CTObjectManager : MonoBehaviour
     }
 
     // -------------------------------------------------------------------
-    // ✅ DELETION BY ID (removes parent + its children)
+    // ✅ DELETION AND RETRIEVAL HELPERS (Unchanged)
     // -------------------------------------------------------------------
     public void RemoveCTObject(int id)
     {
@@ -243,7 +343,6 @@ public class CTObjectManager : MonoBehaviour
             return;
         }
 
-        // 1️⃣ Delete all registered children
         if (idToChildren.TryGetValue(id, out List<GameObject> children))
         {
             foreach (var child in children)
@@ -254,10 +353,8 @@ public class CTObjectManager : MonoBehaviour
             idToChildren.Remove(id);
         }
 
-        // 2️⃣ Delete the main object itself
         InternalDeleteObject(obj);
 
-        // 3️⃣ Remove ID mapping
         idToObject.Remove(id);
         ctObjects.Remove(obj);
     }
@@ -266,7 +363,6 @@ public class CTObjectManager : MonoBehaviour
     {
         if (obj == null) return;
 
-        // --- UI cleanup ---
         CTRowHolder holder = obj.GetComponent<CTRowHolder>();
         if (holder != null && opacityUIManager != null)
         {
@@ -280,7 +376,6 @@ public class CTObjectManager : MonoBehaviour
             }
         }
 
-        // --- Destroy safely ---
         Destroy(obj);
     }
 
@@ -301,9 +396,6 @@ public class CTObjectManager : MonoBehaviour
         return null;
     }
 
-    // -------------------------------------------------------------------
-    // ✅ RETRIEVAL HELPERS
-    // -------------------------------------------------------------------
     public GameObject GetObjectByID(int id)
     {
         if (idToObject.TryGetValue(id, out GameObject obj))
@@ -312,16 +404,10 @@ public class CTObjectManager : MonoBehaviour
                 return obj;
             else
             {
-                // Cleanup stale reference
                 idToObject.Remove(id);
                 Debug.LogWarning($"⚠️ Object with ID {id} was destroyed but not deregistered.");
             }
         }
-        else
-        {
-            Debug.LogWarning($"⚠️ No object found for ID {id}");
-        }
-
         return null;
     }
 }

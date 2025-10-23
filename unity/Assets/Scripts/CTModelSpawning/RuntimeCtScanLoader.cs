@@ -29,9 +29,6 @@ public class RuntimeCtScanLoader : MonoBehaviour
         string fullPath = ResolveModelsPath();
         Debug.Log($"🔍 Looking for CT models in: {fullPath}");
 
-        // Read classifier results (optional)
-        ReadResultsFile(fullPath);
-
         if (!Directory.Exists(fullPath))
         {
             Debug.LogWarning($"⚠️ Models folder not found: {fullPath}");
@@ -120,41 +117,50 @@ public class RuntimeCtScanLoader : MonoBehaviour
         return id;
     }
 
-    // --------------------------------------------------------------------
-    // ✅ Read classification results (optional)
-    // --------------------------------------------------------------------
-    private void ReadResultsFile(string folderPath)
-    {
-        string resultsPath = Path.Combine(folderPath, "classifier_results.json");
-        if (File.Exists(resultsPath))
-        {
-            loadedResultsText = File.ReadAllText(resultsPath);
-            ResultsManager.Instance.DisplayResults(loadedResultsText);
-            Debug.Log($"📖 Loaded results file:\n{loadedResultsText}");
-        }
-        else
-        {
-            Debug.Log("ℹ️ No classifier results found.");
-        }
-    }
 
     // --------------------------------------------------------------------
     // ✅ Path resolver
     // --------------------------------------------------------------------
     private string ResolveModelsPath()
     {
-    #if UNITY_EDITOR
+#if UNITY_EDITOR
         string fullPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", editorModelsFolder));
-    #elif UNITY_STANDALONE
+#elif UNITY_STANDALONE
         string buildRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
         string fullPath = Path.Combine(buildRoot, buildModelsFolder);
-    #elif UNITY_ANDROID
+#elif UNITY_ANDROID
         string fullPath = Path.Combine("/storage/emulated/0", androidModelsFolder);
-    #else
+#else
         string fullPath = Application.dataPath;
-    #endif
+#endif
 
         Debug.Log($"🔍 Looking for models at: {fullPath}, Exists? {Directory.Exists(fullPath)}");
         return fullPath;
     }
+    
+    // Add to RuntimeCtScanLoader
+    public bool TryReadResultsForFolder(string folderPath, out string json)
+    {
+        json = null;
+        if (string.IsNullOrEmpty(folderPath)) return false;
+
+        string resultsPath = Path.Combine(folderPath, "classifier_results.json");
+        if (!File.Exists(resultsPath)) return false;
+
+        json = File.ReadAllText(resultsPath);
+        return !string.IsNullOrEmpty(json);
+    }
+
+    public void ShowFolderResultsIfAny(string folderPath, string folderDisplayName = null)
+    {
+        if (TryReadResultsForFolder(folderPath, out var json))
+        {
+            string display = string.IsNullOrEmpty(folderDisplayName)
+                ? Path.GetFileName(folderPath)
+                : folderDisplayName;
+
+            ResultsManager.Instance?.DisplayResults(display, json);
+        }
+    }
+
 }

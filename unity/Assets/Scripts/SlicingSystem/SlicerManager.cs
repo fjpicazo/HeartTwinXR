@@ -53,6 +53,7 @@ public class SlicerManager : MonoBehaviour
     {
         PCSliceObjAction.action.Enable();
         XRSliceObjAction.action.Enable();
+        ToastNotificationController.Instance?.ShowToast("Slice mode active. Drag gizmo to move plane.", 3f);
     }
 
     void OnDisable()

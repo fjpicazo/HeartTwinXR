@@ -19,12 +19,9 @@ except Exception:
 # ===============================
 # Config (speed vs quality)
 # ===============================
-SMOOTH_SIGMA      = 1.0      # mask blur before meshing (geometry smoothness)
-MARCHING_STEP     = 2        # marching-cubes sampling (1=sharper, slower)
-TAUBIN_ITERS      = 6        # light non-shrinking smoothing; 0 disables
-
-# Only pull these from the 'total' task (to avoid duplicating what heartchambers_highres already gives)
-TOTAL_ALLOW_SUBSTRINGS = ("vein", "vena", "cava")  # e.g., vena_cava_inferior/superior, pulmonary_vein
+SMOOTH_SIGMA      = 1.0
+MARCHING_STEP     = 2
+TAUBIN_ITERS      = 6
 
 # ===============================
 # TotalSegmentator
@@ -51,13 +48,12 @@ def clean_and_orient(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
     return mesh
 
 # ===============================
-# UV unwrap (xatlas) — same as your liked version
+# UV unwrap (xatlas) — unwrap pre-affine
 # ===============================
 def unwrap_with_xatlas(mesh: trimesh.Trimesh):
     vmapping, new_indices, uvs = xatlas.parametrize(mesh.vertices, mesh.faces)
     mesh2 = trimesh.Trimesh(vertices=mesh.vertices[vmapping], faces=new_indices, process=False)
     repair.fix_normals(mesh2)
-    # normalize to [0,1]
     uv_min, uv_max = uvs.min(0), uvs.max(0)
     uvs = (uvs - uv_min) / np.maximum(uv_max - uv_min, 1e-8)
     return mesh2, uvs
@@ -66,7 +62,6 @@ def unwrap_with_xatlas(mesh: trimesh.Trimesh):
 # Export OBJ (geometry + UVs only; no textures/MTL)
 # ===============================
 def save_obj_with_uvs_only(mesh: trimesh.Trimesh, uvs, output_path, affine):
-    # apply affine once (for geometry coordinates)
     if affine is not None:
         verts_h = np.c_[mesh.vertices, np.ones((len(mesh.vertices), 1), dtype=np.float32)]
         mesh.vertices = (affine @ verts_h.T).T[:, :3].astype(np.float32)
@@ -78,49 +73,56 @@ def save_obj_with_uvs_only(mesh: trimesh.Trimesh, uvs, output_path, affine):
 
     mesh = clean_and_orient(mesh)
 
-    # Write a minimal OBJ: v, vt, f (no mtl, no map_Kd)
     with open(output_path, "w") as f:
         for v in mesh.vertices:
             f.write(f"v {v[0]} {v[1]} {v[2]}\n")
-        # keep vt as-is (you handle v-flip only during baking in your other script)
         for uv in uvs:
             f.write(f"vt {uv[0]} {uv[1]}\n")
-        # faces (1-based indices) referencing matching v/vt indices
         for face in (mesh.faces + 1):
             f.write(f"f {face[0]}/{face[0]} {face[1]}/{face[1]} {face[2]}/{face[2]}\n")
 
     print(f"💾 Saved OBJ (UVs only): {output_path}")
 
 # ===============================
-# Main
+# Main — task selection
+#   - "heart"  -> only heartchambers_highres
+#   - "total"  -> ONLY total, include EVERYTHING (no filtering, no skips)
+#   - other    -> comma-separated list of tasks
 # ===============================
-def main(ct_path, output_dir, seg_mode="heartchambers_highres"):
+def main(ct_path, output_dir, segmentation_task="heart"):
     os.makedirs(output_dir, exist_ok=True)
 
-    # clean old models
+    print("🧹 Clearing old OBJ files...")
     for f in os.listdir(output_dir):
         if f.lower().endswith(".obj"):
             try:
                 os.remove(os.path.join(output_dir, f))
-            except:
-                pass
+            except Exception as e:
+                print(f"⚠️ Could not delete {f}: {e}")
 
-    print("📥 Loading CT scan (for spacing only)...")
-    ct_img = nib.load(ct_path)  # used to get spacing via affine from TS later
-    processed_names = set()  # to avoid duplicates across tasks
-    tasks_to_run = ["heartchambers_highres", "total"]  # high-quality heart + veins from total
+    task_str = str(segmentation_task).strip().lower()
+    if task_str == "heart":
+        tasks_to_run = ["heartchambers_highres"]
+    elif task_str == "total":
+        tasks_to_run = ["total"]  # do EVERYTHING from the 'total' task
+    else:
+        tasks_to_run = [t.strip() for t in str(segmentation_task).split(",") if t.strip()]
+
+    processed_names = set()
+    affine_for_save = None
 
     for task in tasks_to_run:
-        seg_data, affine = run_totalsegmentator(ct_path, task=task, fast=(task == "total"))
+        seg_data, affine_for_save = run_totalsegmentator(ct_path, task=task, fast=False)
         cmap = class_map.get(task, {})
-        spacing = np.abs(np.diag(affine))[:3]
-        print(f"🧩 {task}: {len(cmap)} labels")
+        print(f"🧩 Using {len(cmap)} labels for task '{task}'")
+
+        spacing = np.abs(np.diag(affine_for_save))[:3]
 
         for label_id in np.unique(seg_data):
             if int(label_id) == 0:
                 continue
 
-            # resolve label name robustly (id->name or name->id)
+            # Resolve label name robustly
             label_name = None
             if isinstance(cmap, dict):
                 if int(label_id) in cmap:
@@ -134,15 +136,11 @@ def main(ct_path, output_dir, seg_mode="heartchambers_highres"):
                 label_name = f"{task}_label_{int(label_id)}"
 
             lname = (label_name or "").lower()
-            if lname == "heart":
-                continue
 
-            # If we're in 'total', keep only vein/vena/cava structures
-            if task == "total":
-                if not any(s in lname for s in TOTAL_ALLOW_SUBSTRINGS):
-                    continue
+            # 🚫 No filtering or skipping when task == "total"
+            # (keeps EVERYTHING, including "heart")
 
-            # avoid duplicates if the same-named structure shows up in both tasks
+            # De-dupe across tasks by name (still sensible)
             if lname in processed_names:
                 continue
 
@@ -165,21 +163,22 @@ def main(ct_path, output_dir, seg_mode="heartchambers_highres"):
                     except Exception as e:
                         print(f"⚠️ Taubin smoothing skipped: {e}")
 
-                # unwrap (pre-affine) with the same routine you liked
                 mesh_uv, uvs = unwrap_with_xatlas(mesh)
 
-                # export OBJ with UVs only (affine applied to geometry at save-time)
                 out_obj = os.path.join(output_dir, f"{label_name}.obj")
-                save_obj_with_uvs_only(mesh_uv, uvs, out_obj, affine)
+                save_obj_with_uvs_only(mesh_uv, uvs, out_obj, affine=affine_for_save)
 
                 processed_names.add(lname)
 
             except Exception as e:
-                print(f"❌ Failed {label_name}: {e}")
+                print(f"❌ Failed to mesh {label_name}: {e}")
 
-    print("✅ Exported heartchambers_highres meshes + (veins from total) as OBJ (UVs only, no textures).")
+    print("✅ All segmentations processed, OBJ (UVs only) saved.")
+    return True
 
 if __name__ == "__main__":
     ct_path = "scanToObjOutput/input_scan.nii.gz"
     output_dir = "scanToObjOutput/meshes_uv_only"
-    main(ct_path, output_dir)
+    # "heart" -> only heartchambers_highres
+    # "total" -> EVERYTHING from 'total'
+    main(ct_path, output_dir, segmentation_task="total")

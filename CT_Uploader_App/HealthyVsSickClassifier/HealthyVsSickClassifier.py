@@ -4,7 +4,8 @@ import nibabel as nib
 from scipy import ndimage
 import keras
 
-MODEL_PATH = r"D:\My Stuff\Coding\z_EdTech_2025_AI_Heart_Defects\CT_Uploader_App\HealthyVsSickClassifier\ct_3dcnn_final.keras"
+# Resolve the model path relative to this file so it works on macOS and Windows
+MODEL_PATH = os.path.join(os.path.dirname(__file__), "ct_3dcnn_final.keras")
 _model = None
 
 def get_model():
