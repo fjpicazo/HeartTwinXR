@@ -14,22 +14,29 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   steps:
   - title: Welcome to the Heart Explorer (VR)
-    body: |
-      This walkthrough explains the core VR interactions for the congenital heart digital twin. You will learn how to get oriented, manipulate the model, and access productivity tools while in headset. You can replay the tutorial at any time from the in-app help menu.
+    body: '| This walkthrough explains the core VR interactions for the congenital
+      heart digital twin. You will learn how to get oriented, manipulate the model,
+      and access productivity tools while in headset. You can replay the tutorial
+      at any time from the in-app help menu.'
     illustration: {fileID: 0}
   - title: Get Oriented
-    body: |
-      Use the left controller joystick for locomotion and the right joystick for snap turning (standard XR Interaction Toolkit mapping). Feel free to adapt the bindings in the rig to match your lab hardware and update this copy if you choose teleportation instead.
+    body: '| Use the left controller joystick for moving and the right joystick for
+      snap turning .'
     illustration: {fileID: 0}
   - title: Grab and Inspect the Model
-    body: |
-      Reach toward the heart and squeeze the grip button to pick it up. Rotate your wrist to examine specific chambers, then release the grip to let it settle back. Use the trigger to point at and select UI elements on the floating panels.
+    body: Point your right remote towards the models and squeeze the bottom grip
+      button to pick it up. Rotate your wrist to examine the model, then release
+      the grip to let it settle back. Use the top trigger to point at and select
+      UI elements on the floating panels.
     illustration: {fileID: 0}
   - title: Slice the Anatomy
-    body: |
-      When slice mode is enabled, point the right hand ray toward the anatomy and press the primary button (A on Quest-style controllers) to place the slice plane. Adjust the gizmo handles to refine the cut or repeat the press to reposition the plane.
+    body: '| When slice mode is enabled, point the right hand ray toward the anatomy
+      and press the primary button to place the slice plane. Adjust the gizmo handles
+      to refine the cut or repeat the press to reposition the plane.'
     illustration: {fileID: 0}
   - title: Ask the AI Assistant
-    body: |
-      Press the secondary button (B on Quest-style controllers) on the right controller to summon the AI assistant at your current focus point. You can ask follow-up questions about structures you are inspecting and then dismiss the assistant when you are done.
+    body: '| Press the secondary button (B on Quest-style controllers) on the right
+      controller to summon the AI assistant at your current focus point. You can
+      ask follow-up questions about structures you are inspecting and then dismiss
+      the assistant when you are done.'
     illustration: {fileID: 0}
