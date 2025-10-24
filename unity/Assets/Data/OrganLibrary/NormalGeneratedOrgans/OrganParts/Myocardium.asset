@@ -13,6 +13,6 @@ MonoBehaviour:
   m_Name: Myocardium
   m_EditorClassIdentifier: 
   organPartName: Myocardium
-  organPartPrefab: {fileID: 6796143506167284719, guid: f5008f6de8a926c448d7b72284ab3a55, type: 3}
+  organPartPrefab: {fileID: 6751738353226696610, guid: f5008f6de8a926c448d7b72284ab3a55, type: 3}
   description: this is the hearts myocardium
   filePath: 

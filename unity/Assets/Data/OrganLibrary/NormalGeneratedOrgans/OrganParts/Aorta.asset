@@ -13,6 +13,6 @@ MonoBehaviour:
   m_Name: Aorta
   m_EditorClassIdentifier: 
   organPartName: aorta
-  organPartPrefab: {fileID: 3056417172823846321, guid: c37fc7998f6bcad4c87b918dd886e6e8, type: 3}
+  organPartPrefab: {fileID: 6306636056420803091, guid: c37fc7998f6bcad4c87b918dd886e6e8, type: 3}
   description: This is a aorta
   filePath: 
