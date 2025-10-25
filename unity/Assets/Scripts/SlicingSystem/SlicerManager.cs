@@ -49,7 +49,6 @@ public class SlicerManager : MonoBehaviour
 
     void Update()
     {
-        // PC input
         if (PCSliceObjAction != null && PCSliceObjAction.action.WasPressedThisFrame())
         {
             Vector2 screenPos = (Mouse.current != null && Mouse.current.position.IsActuated())
@@ -60,7 +59,6 @@ public class SlicerManager : MonoBehaviour
             CheckSlice(ray);
         }
 
-        // XR input
         if (XRSliceObjAction != null && XRSliceObjAction.action.WasPressedThisFrame() && rightController != null)
         {
             Ray ray = new Ray(rightController.transform.position, rightController.transform.forward);
@@ -157,8 +155,9 @@ public class SlicerManager : MonoBehaviour
         localPlane.Compute(localPoint, localNormal);
 
         // Slice
+        Debug.Log($"Slice: start on '{target.name}' n={localNormal} p={localPoint}");
         SlicedHull hull = mfObj.Slice(localPlane);
-        if (hull == null) return;
+        if (hull == null) { Debug.LogWarning("Slice: hull is null"); return; }
 
         GameObject wrappedTop = null;
         GameObject wrappedBottom = null;
@@ -177,32 +176,19 @@ public class SlicerManager : MonoBehaviour
             {
                 DropLastSubmeshIfAny(topMesh);
 
-                // Map plane into temp mesh space
                 var M_top = topMFTemp.transform.worldToLocalMatrix * mfObj.transform.localToWorldMatrix;
                 Vector3 planePointLocalTop = M_top.MultiplyPoint3x4(localPoint);
                 Vector3 planeNormalLocalTop = M_top.MultiplyVector(localNormal).normalized;
 
-                try
-                {
-                    // Optional visual cleanup (remove baked cap polys)
-                    StripTrianglesOnPlane(topMesh, planePointLocalTop, planeNormalLocalTop, 2e-4f);
+                // remove any old coplanar tris from temp hull
+                StripTrianglesOnPlane(topMesh, planePointLocalTop, planeNormalLocalTop, 1e-5f);
+                DropLastSubmeshIfAny(topMesh);
 
-                    // Build cap from geometric section (holes preserved)
-                    bool ok = HoleAwareCapper.AddCapFromPlaneSection(
-                        topMesh,
-                        planePointLocalTop,
-                        planeNormalLocalTop,
-                        flipNormal: false,
-                        weldEps: 5e-4f,
-                        tolOnPlane: 2e-4f,
-                        minLoopArea: 1e-5f);
-
-                    if (!ok) Debug.LogWarning("Top cap: no section loops found.");
-                }
-                catch (System.Exception ex)
-                {
-                    Debug.LogWarning($"Top cap tessellation failed: {ex.Message} — proceeding without cap.");
-                }
+                bool capped = HoleAwareCapper.AddCapFromPlaneSection(
+                    topMesh, planePointLocalTop, planeNormalLocalTop,
+                    flipNormal: false, weldEps: 2e-4f, tolOnPlane: 2e-4f, minLoopArea: 1e-5f,
+                    label: "Top");
+                if (!capped) Debug.LogWarning("Top: cap returned false");
             }
 
             Destroy(top);
@@ -214,6 +200,10 @@ public class SlicerManager : MonoBehaviour
                 EnsureRenderableMaterial(wrappedTop);
                 StartCoroutine(AssignConvexColliderSafely(wrappedTop, 0.001f));
             }
+        }
+        else
+        {
+            Debug.LogWarning("Top: CreateUpperHull returned null");
         }
 
         // --- BOTTOM ---
@@ -234,25 +224,14 @@ public class SlicerManager : MonoBehaviour
                 Vector3 planePointLocalBot = M_bot.MultiplyPoint3x4(localPoint);
                 Vector3 planeNormalLocalBot = M_bot.MultiplyVector(localNormal).normalized;
 
-                try
-                {
-                    StripTrianglesOnPlane(bottomMesh, planePointLocalBot, planeNormalLocalBot, 2e-4f);
+                StripTrianglesOnPlane(bottomMesh, planePointLocalBot, planeNormalLocalBot, 1e-5f);
+                DropLastSubmeshIfAny(bottomMesh);
 
-                    bool ok = HoleAwareCapper.AddCapFromPlaneSection(
-                        bottomMesh,
-                        planePointLocalBot,
-                        planeNormalLocalBot,
-                        flipNormal: true,
-                        weldEps: 5e-4f,
-                        tolOnPlane: 2e-4f,
-                        minLoopArea: 1e-5f);
-
-                    if (!ok) Debug.LogWarning("Bottom cap: no section loops found.");
-                }
-                catch (System.Exception ex)
-                {
-                    Debug.LogWarning($"Bottom cap tessellation failed: {ex.Message} — proceeding without cap.");
-                }
+                bool capped = HoleAwareCapper.AddCapFromPlaneSection(
+                    bottomMesh, planePointLocalBot, planeNormalLocalBot,
+                    flipNormal: true, weldEps: 2e-4f, tolOnPlane: 2e-4f, minLoopArea: 1e-5f,
+                    label: "Bottom");
+                if (!capped) Debug.LogWarning("Bottom: cap returned false");
             }
 
             Destroy(bottom);
@@ -265,6 +244,10 @@ public class SlicerManager : MonoBehaviour
                 StartCoroutine(AssignConvexColliderSafely(wrappedBottom, 0.001f));
             }
         }
+        else
+        {
+            Debug.LogWarning("Bottom: CreateLowerHull returned null");
+        }
 
         // History + UI cleanup
         slicerHistory.AddRecord(target, wrappedTop, wrappedBottom);
@@ -275,7 +258,6 @@ public class SlicerManager : MonoBehaviour
             opacityUIManager.DeleteSubRow(target.transform, row.uiSubMenu.transform);
         }
 
-        // Hide original regardless of cap success on halves
         target.SetActive(false);
     }
 
@@ -318,7 +300,6 @@ public class SlicerManager : MonoBehaviour
         mesh.SetTriangles(all, 0);
     }
 
-    // Remove any triangles whose three vertices lie on the given plane (in mesh local space).
     static void StripTrianglesOnPlane(Mesh mesh, Vector3 planePointLocal, Vector3 planeNormalLocal, float tol = 1e-5f)
     {
         if (mesh == null) return;
@@ -329,32 +310,27 @@ public class SlicerManager : MonoBehaviour
         if (verts == null || verts.Length == 0 || tris == null || tris.Length == 0) return;
 
         var keep = new List<int>(tris.Length);
+        int removed = 0;
 
         for (int t = 0; t < tris.Length; t += 3)
         {
-            int i0 = tris[t], i1 = tris[t+1], i2 = tris[t+2];
+            int i0 = tris[t], i1 = tris[t + 1], i2 = tris[t + 2];
             Vector3 p0 = verts[i0], p1 = verts[i1], p2 = verts[i2];
 
             float d0 = Vector3.Dot(p0 - planePointLocal, planeNormalLocal);
             float d1 = Vector3.Dot(p1 - planePointLocal, planeNormalLocal);
             float d2 = Vector3.Dot(p2 - planePointLocal, planeNormalLocal);
 
-            bool coplanar =
-                Mathf.Abs(d0) <= tol &&
-                Mathf.Abs(d1) <= tol &&
-                Mathf.Abs(d2) <= tol;
-
-            if (!coplanar)
-            {
-                keep.Add(i0); keep.Add(i1); keep.Add(i2);
-            }
+            bool coplanar = Mathf.Abs(d0) <= tol && Mathf.Abs(d1) <= tol && Mathf.Abs(d2) <= tol;
+            if (!coplanar) { keep.Add(i0); keep.Add(i1); keep.Add(i2); }
+            else removed++;
         }
 
-        // If we removed anything, write back clean triangles
         if (keep.Count != tris.Length)
         {
             mesh.triangles = keep.ToArray();
             mesh.RecalculateBounds();
+            Debug.Log($"StripTrianglesOnPlane: removed={removed}, kept={keep.Count/3}");
         }
     }
 
@@ -379,15 +355,8 @@ public class SlicerManager : MonoBehaviour
         Mesh simplifiedMesh = meshCopy;
 
         MeshSimplifier simplifier = null;
-        try
-        {
-            simplifier = new MeshSimplifier();
-            simplifier.Initialize(meshCopy);
-        }
-        catch (System.Exception e)
-        {
-            Debug.LogWarning($"MeshSimplifier initialization failed: {e.Message}");
-        }
+        try { simplifier = new MeshSimplifier(); simplifier.Initialize(meshCopy); }
+        catch (System.Exception e) { Debug.LogWarning($"MeshSimplifier initialization failed: {e.Message}"); }
 
         yield return null;
 
@@ -421,7 +390,6 @@ public class SlicerManager : MonoBehaviour
             Debug.LogWarning($"Mesh simplification failed during result retrieval: {e.Message}");
         }
 
-        // Collider setup
         MeshCollider mc = wrapper.GetComponent<MeshCollider>();
         if (mc == null) mc = wrapper.AddComponent<MeshCollider>();
 
@@ -431,7 +399,6 @@ public class SlicerManager : MonoBehaviour
 
         yield return null;
 
-        // Recompute grab attach
         MaintainGrabOffset grab = wrapper.GetComponent<MaintainGrabOffset>();
         if (grab == null) grab = wrapper.AddComponent<MaintainGrabOffset>();
         grab.RecomputeAttachFromCollider();
