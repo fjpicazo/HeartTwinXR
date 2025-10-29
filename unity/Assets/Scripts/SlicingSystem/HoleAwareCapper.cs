@@ -16,6 +16,7 @@ public static class HoleAwareCapper
         Mesh mesh,
         Vector3 planePointLocal,
         Vector3 planeNormalLocal,
+        Material capMaterial, // <-- FIX: Added cap material parameter
         bool flipNormal = false,
         float weldEps = 5e-4f,
         float tolOnPlane = 2e-4f,
@@ -33,6 +34,10 @@ public static class HoleAwareCapper
         Vector3 up = Mathf.Abs(Vector3.Dot(n, Vector3.up)) > 0.9f ? Vector3.right : Vector3.up;
         Vector3 u = Vector3.Normalize(Vector3.Cross(up, n));
         Vector3 v = Vector3.Cross(n, u);
+        
+        if (Vector3.Dot(Vector3.Cross(u,v), n) < 0) {
+            v = -v; // Ensure right-handed basis
+        }
 
         var verts = mesh.vertices;
         var tris  = mesh.triangles;
@@ -62,9 +67,9 @@ public static class HoleAwareCapper
 
             if (c0 && c1 && c2) { coplanarSkip++; continue; }
 
-            TryEdge(p0, d0, p1, d1, out Vector3? i01);
-            TryEdge(p1, d1, p2, d2, out Vector3? i12);
-            TryEdge(p2, d2, p0, d0, out Vector3? i20);
+            TryEdge(p0, d0, p1, d1, tolOnPlane, out Vector3? i01);
+            TryEdge(p1, d1, p2, d2, tolOnPlane, out Vector3? i12);
+            TryEdge(p2, d2, p0, d0, tolOnPlane, out Vector3? i20);
 
             int hits = 0; Vector3 A = default, B = default;
             if (i01.HasValue) { if (hits == 0) A = i01.Value; else B = i01.Value; hits++; }
@@ -108,6 +113,10 @@ public static class HoleAwareCapper
         Debug.Log($"{label}: weldedPts2D={pts2D.Count}, graphNodes={adj.Count}");
 
         // ---------------- 3) Stitch closed loops (direction-aware) ----------------
+        //    FIX: Replaced "straightest path" logic with robust "angular sweep" logic.
+        //    This new stitcher always picks the "left-most" turn, which correctly
+        //    traces complex boundaries and separates inner holes from outer loops.
+        // --------------------------------------------------------------------------
         var used = new HashSet<(int,int)>();
         var loops = new List<List<int>>();
 
@@ -133,16 +142,27 @@ public static class HoleAwareCapper
                     if (!adj.TryGetValue(curr, out var nb) || nb.Count == 0) break;
 
                     int nxt = -1;
-                    float best = float.PositiveInfinity;
+                    float bestAngle = -Mathf.Infinity; // We want the most "left" turn (largest angle)
                     Vector2 hCurr = (pts2D[curr] - pts2D[prev]).normalized;
+                    Vector2 hCurrPerp = new Vector2(-hCurr.y, hCurr.x); // 90-deg left perpendicular
 
                     for (int i = 0; i < nb.Count; i++)
                     {
                         int cand = nb[i];
                         if (cand == prev) continue;
                         Vector2 dir = (pts2D[cand] - pts2D[curr]).normalized;
-                        float cost = 1f - Mathf.Clamp(Vector2.Dot(hCurr, dir), -1f, 1f); // straighter is cheaper
-                        if (cost < best) { best = cost; nxt = cand; }
+
+                        float dotFwd = Vector2.Dot(hCurr, dir);
+                        float dotLeft = Vector2.Dot(hCurrPerp, dir);
+
+                        // Angle from -PI (fully right) to +PI (fully left)
+                        float angle = Mathf.Atan2(dotLeft, dotFwd);
+
+                        if (angle > bestAngle)
+                        {
+                            bestAngle = angle;
+                            nxt = cand;
+                        }
                     }
 
                     if (nxt == -1) break;
@@ -187,12 +207,6 @@ public static class HoleAwareCapper
             }
             return outPts.Count >= 3 ? outPts : pts;
         }
-        static Vector2 Centroid(IList<Vector2> poly)
-        {
-            Vector2 c = Vector2.zero;
-            for (int i = 0; i < poly.Count; i++) c += poly[i];
-            return c / Mathf.Max(1, poly.Count);
-        }
         static bool PointInPoly(Vector2 p, IList<Vector2> poly)
         {
             bool inside = false;
@@ -229,11 +243,12 @@ public static class HoleAwareCapper
         var contains = new bool[nLoops, nLoops];
         for (int i = 0; i < nLoops; i++)
         {
-            Vector2 ci = Centroid(rings[i]);
+            if (rings[i] == null || rings[i].Count == 0) continue;
+            Vector2 testP = rings[i][0];
             for (int j = 0; j < nLoops; j++)
             {
                 if (i == j) continue;
-                if (PointInPoly(ci, rings[j])) contains[j, i] = true; // j contains i
+                if (PointInPoly(testP, rings[j])) contains[j, i] = true; // j contains i
             }
         }
         var depth = new int[nLoops];
@@ -242,7 +257,6 @@ public static class HoleAwareCapper
             int d = 0; for (int j = 0; j < nLoops; j++) if (contains[j, i]) d++;
             depth[i] = d;
         }
-        // log some classification info
         for (int i = 0; i < nLoops; i++)
         {
             float a = SignedArea(rings[i]);
@@ -255,110 +269,43 @@ public static class HoleAwareCapper
 
         for (int i = 0; i < nLoops; i++)
         {
-            if ((depth[i] % 2) != 0) continue; // not an outer
-            var outer = new List<Vector2>(rings[i]);
-            float aOuter = SignedArea(outer);
-            if (aOuter < 0f) outer.Reverse(); // outer must be CCW
+            var ring = rings[i];
+            var contourVertices = new LT.ContourVertex[ring.Count];
+            for (int k = 0; k < ring.Count; k++)
+                contourVertices[k].Position = new LT.Vec3(ring[k].x, ring[k].y, 0);
 
-            var contourOuter = new LT.ContourVertex[outer.Count];
-            for (int k = 0; k < outer.Count; k++)
-                contourOuter[k].Position = new LT.Vec3(outer[k].x, outer[k].y, 0);
-            tess.AddContour(contourOuter, LT.ContourOrientation.CounterClockwise);
-            outerCount++;
-
-            // holes directly inside this outer (depth+1)
-            for (int h = 0; h < nLoops; h++)
+            if (depth[i] % 2 == 0) // Even depth (0, 2, ..) = Solid
             {
-                if (depth[h] == depth[i] + 1 && contains[i, h])
-                {
-                    var hole = new List<Vector2>(rings[h]);
-                    if (SignedArea(hole) > 0f) hole.Reverse(); // hole must be CW
-                    var contourHole = new LT.ContourVertex[hole.Count];
-                    for (int k = 0; k < hole.Count; k++)
-                        contourHole[k].Position = new LT.Vec3(hole[k].x, hole[k].y, 0);
-                    tess.AddContour(contourHole, LT.ContourOrientation.Clockwise);
-                    holeCount++;
-                }
+                tess.AddContour(contourVertices, LT.ContourOrientation.CounterClockwise);
+                outerCount++;
+            }
+            else // Odd depth (1, 3, ..) = Hole
+            {
+                tess.AddContour(contourVertices, LT.ContourOrientation.Clockwise);
+                holeCount++;
             }
         }
-
         Debug.Log($"{label}: contours added -> outers={outerCount}, holes={holeCount}");
 
         if (outerCount == 0)
         {
-            // Fallback: feed all as-is with orientation and EvenOdd rule
-            Debug.LogWarning($"{label}: no OUTER loops detected; fallback to EvenOdd over all rings");
-            for (int i = 0; i < nLoops; i++)
-            {
-                var ring = new List<Vector2>(rings[i]);
-                float a = SignedArea(ring);
-                var contour = new LT.ContourVertex[ring.Count];
-                for (int k = 0; k < ring.Count; k++)
-                    contour[k].Position = new LT.Vec3(ring[k].x, ring[k].y, 0);
-                tess.AddContour(contour, a > 0f ? LT.ContourOrientation.CounterClockwise : LT.ContourOrientation.Clockwise);
-            }
+             Debug.LogWarning($"{label}: No outer contours found. Cannot tessellate.");
+             return false;
         }
 
-        // First attempt: NonZero (handles nested holes robustly)
         tess.Tessellate(LT.WindingRule.NonZero, LT.ElementType.Polygons, 3);
-        Debug.Log($"{label}: tess pass #1 (NonZero) -> verts={tess.Vertices?.Length ?? 0}, elements={tess.ElementCount}");
+        Debug.Log($"{label}: tess pass -> verts={tess.Vertices?.Length ?? 0}, elements={tess.ElementCount}");
 
-        // If still nothing, try EvenOdd
         if (tess.ElementCount == 0 || tess.Vertices == null || tess.Vertices.Length < 3)
         {
-            var tessEO = new LT.Tess();
-            // re-add contours (we must rebuild because Tess can't re-use after Tessellate)
-            if (outerCount > 0)
-            {
-                for (int i = 0; i < nLoops; i++)
-                {
-                    if ((depth[i] % 2) != 0) continue;
-                    var outer = new List<Vector2>(rings[i]);
-                    if (SignedArea(outer) < 0f) outer.Reverse();
-                    var c = new LT.ContourVertex[outer.Count];
-                    for (int k = 0; k < outer.Count; k++) c[k].Position = new LT.Vec3(outer[k].x, outer[k].y, 0);
-                    tessEO.AddContour(c, LT.ContourOrientation.CounterClockwise);
-                    for (int h = 0; h < nLoops; h++)
-                    {
-                        if (depth[h] == depth[i] + 1 && contains[i, h])
-                        {
-                            var hole = new List<Vector2>(rings[h]);
-                            if (SignedArea(hole) > 0f) hole.Reverse();
-                            var ch = new LT.ContourVertex[hole.Count];
-                            for (int k = 0; k < hole.Count; k++) ch[k].Position = new LT.Vec3(hole[k].x, hole[k].y, 0);
-                            tessEO.AddContour(ch, LT.ContourOrientation.Clockwise);
-                        }
-                    }
-                }
-            }
-            else
-            {
-                for (int i = 0; i < nLoops; i++)
-                {
-                    var ring = new List<Vector2>(rings[i]);
-                    float a = SignedArea(ring);
-                    var c = new LT.ContourVertex[ring.Count];
-                    for (int k = 0; k < ring.Count; k++) c[k].Position = new LT.Vec3(ring[k].x, ring[k].y, 0);
-                    tessEO.AddContour(c, a > 0f ? LT.ContourOrientation.CounterClockwise : LT.ContourOrientation.Clockwise);
-                }
-            }
-
-            tessEO.Tessellate(LT.WindingRule.EvenOdd, LT.ElementType.Polygons, 3);
-            Debug.Log($"{label}: tess pass #2 (EvenOdd) -> verts={tessEO.Vertices?.Length ?? 0}, elements={tessEO.ElementCount}");
-
-            if (tessEO.ElementCount == 0 || tessEO.Vertices == null || tessEO.Vertices.Length < 3)
-            {
-                Debug.LogWarning($"{label}: tessellation produced no elements.");
-                return false;
-            }
-            else
-            {
-                // swap to EO result
-                tess = tessEO;
-            }
+            Debug.LogWarning($"{label}: tessellation produced no elements.");
+            return false;
         }
 
         // ---------------- 7) Emit cap geometry ----------------
+        //    FIX: This section is modified to add the cap as a NEW submesh
+        //    instead of adding it to submesh 0.
+        // ----------------------------------------------------------------
         var capVerts = new List<Vector3>(tess.Vertices.Length);
         var capNorms = new List<Vector3>(tess.Vertices.Length);
         var capUVs   = new List<Vector2>(tess.Vertices.Length);
@@ -373,7 +320,24 @@ public static class HoleAwareCapper
             capUVs.Add(new Vector2(p.X, p.Y));
         }
 
-        int baseIndex = mesh.vertexCount;
+        // Get original mesh data BEFORE clearing
+        var outVerts = mesh.vertices.ToList();
+        var outNorms = (mesh.normals != null && mesh.normals.Length == mesh.vertexCount)
+            ? mesh.normals.ToList() : new List<Vector3>(mesh.vertexCount);
+        while (outNorms.Count < mesh.vertexCount) outNorms.Add(Vector3.zero);
+        
+        var outUVs = (mesh.uv != null && mesh.uv.Length == mesh.vertexCount)
+            ? mesh.uv.ToList() : new List<Vector2>(mesh.vertexCount);
+        while (outUVs.Count < mesh.vertexCount) outUVs.Add(Vector2.zero);
+
+        var originalTris = mesh.GetTriangles(0).ToList();
+
+        //--- Add new cap data ---
+        int baseIndex = outVerts.Count; // Cap verts start *after* existing verts
+        outVerts.AddRange(capVerts);
+        outNorms.AddRange(capNorms);
+        outUVs.AddRange(capUVs);
+        
         var capTris = new List<int>(tess.ElementCount * 3);
         for (int e = 0; e < tess.ElementCount; e++)
         {
@@ -386,25 +350,16 @@ public static class HoleAwareCapper
             capTris.Add(baseIndex + ic);
         }
 
-        var outVerts = mesh.vertices.ToList(); outVerts.AddRange(capVerts);
-
-        var outNorms = (mesh.normals != null && mesh.normals.Length == mesh.vertexCount)
-            ? mesh.normals.ToList() : new List<Vector3>(mesh.vertexCount);
-        while (outNorms.Count < mesh.vertexCount) outNorms.Add(Vector3.zero);
-        outNorms.AddRange(capNorms);
-
-        var outUVs = (mesh.uv != null && mesh.uv.Length == mesh.vertexCount)
-            ? mesh.uv.ToList() : new List<Vector2>(mesh.vertexCount);
-        while (outUVs.Count < mesh.vertexCount) outUVs.Add(Vector2.zero);
-        outUVs.AddRange(capUVs);
-
-        var outTris = mesh.triangles.ToList(); outTris.AddRange(capTris);
-
+        //--- Rebuild mesh with 2 submeshes ---
         mesh.Clear();
         mesh.SetVertices(outVerts);
         mesh.SetNormals(outNorms);
         mesh.SetUVs(0, outUVs);
-        mesh.SetTriangles(outTris, 0);
+
+        mesh.subMeshCount = 2;
+        mesh.SetTriangles(originalTris, 0); // Original mesh part
+        mesh.SetTriangles(capTris, 1);      // New cap part
+
         mesh.RecalculateBounds();
 
         Debug.Log($"{label}: appended cap -> capVerts={capVerts.Count}, capTris={capTris.Count/3}");
@@ -412,18 +367,26 @@ public static class HoleAwareCapper
     }
 
     // Plane/edge intersection helper
-    static void TryEdge(Vector3 pA, float dA, Vector3 pB, float dB, out Vector3? hit)
+    static void TryEdge(Vector3 pA, float dA, Vector3 pB, float dB, float tol, out Vector3? hit)
     {
         hit = null;
+        bool cA = Mathf.Abs(dA) <= tol;
+        bool cB = Mathf.Abs(dB) <= tol;
+
+        if (cA && cB) return; // Both on plane, not a crossing
+
         if ((dA > 0 && dB < 0) || (dA < 0 && dB > 0))
         {
             float t = dA / (dA - dB);
             hit = pA + t * (pB - pA);
         }
-        else
+        else if (cA)
         {
-            if (Mathf.Approximately(dA, 0f) && !Mathf.Approximately(dB, 0f)) hit = pA;
-            else if (Mathf.Approximately(dB, 0f) && !Mathf.Approximately(dA, 0f)) hit = pB;
+             hit = pA;
+        }
+        else if (cB)
+        {
+             hit = pB;
         }
     }
 }

@@ -6,12 +6,14 @@ using Debug = UnityEngine.Debug;
 using UnityMeshSimplifier;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using System.Linq; // <-- FIX: Added for .FirstOrDefault() and .ToArray()
 
 public class SlicerManager : MonoBehaviour
 {
     [Header("Slicing Settings")]
     public GameObject CTComponentsPrefab;
     public GameObject ParentObject;
+    public Material capMaterial; // <-- FIX: Add your cap material here in the Inspector
 
     [Header("Input Settings")]
     public InputActionReference PCSliceObjAction;
@@ -141,20 +143,24 @@ public class SlicerManager : MonoBehaviour
     void SliceObject(GameObject target, EzySlice.Plane worldPlane, Vector3 worldPoint)
     {
         if (target == null) return;
+        
+        // --- FIX: Get original materials BEFORE slicing ---
+        var originalRenderer = target.GetComponentInChildren<Renderer>();
+        var originalMaterials = (originalRenderer != null) ? originalRenderer.sharedMaterials : new Material[0];
+        var mainMaterial = (originalMaterials.Length > 0) ? originalMaterials[0] : null;
+
 
         MeshFilter mf = target.GetComponentInChildren<MeshFilter>();
         if (mf == null) return;
 
         GameObject mfObj = mf.gameObject;
 
-        // Convert plane to local space of the original mesh filter
         Vector3 localPoint = mfObj.transform.InverseTransformPoint(worldPoint);
         Vector3 localNormal = mfObj.transform.InverseTransformDirection(worldPlane.normal).normalized;
 
         var localPlane = new EzySlice.Plane();
         localPlane.Compute(localPoint, localNormal);
 
-        // Slice
         Debug.Log($"Slice: start on '{target.name}' n={localNormal} p={localPoint}");
         SlicedHull hull = mfObj.Slice(localPlane);
         if (hull == null) { Debug.LogWarning("Slice: hull is null"); return; }
@@ -174,18 +180,18 @@ public class SlicerManager : MonoBehaviour
 
             if (topMesh != null)
             {
-                DropLastSubmeshIfAny(topMesh);
+                DropLastSubmeshIfAny(topMesh); // Remove EzySlice's simple cap
 
                 var M_top = topMFTemp.transform.worldToLocalMatrix * mfObj.transform.localToWorldMatrix;
                 Vector3 planePointLocalTop = M_top.MultiplyPoint3x4(localPoint);
                 Vector3 planeNormalLocalTop = M_top.MultiplyVector(localNormal).normalized;
 
-                // remove any old coplanar tris from temp hull
                 StripTrianglesOnPlane(topMesh, planePointLocalTop, planeNormalLocalTop, 1e-5f);
-                DropLastSubmeshIfAny(topMesh);
+                DropLastSubmeshIfAny(topMesh); // Clean again just in case
 
                 bool capped = HoleAwareCapper.AddCapFromPlaneSection(
                     topMesh, planePointLocalTop, planeNormalLocalTop,
+                    capMaterial, // <-- FIX: Pass the cap material
                     flipNormal: false, weldEps: 2e-4f, tolOnPlane: 2e-4f, minLoopArea: 1e-5f,
                     label: "Top");
                 if (!capped) Debug.LogWarning("Top: cap returned false");
@@ -195,9 +201,11 @@ public class SlicerManager : MonoBehaviour
 
             if (topMesh != null)
             {
-                var srcMat = target.GetComponentInChildren<Renderer>()?.sharedMaterial;
-                wrappedTop = ctObjectManager.SpawnCTObjectChild(top.name, topMesh, target, srcMat);
-                EnsureRenderableMaterial(wrappedTop);
+                // --- FIX: Spawn and apply MULTIPLE materials ---
+                wrappedTop = ctObjectManager.SpawnCTObjectChild(top.name, topMesh, target, mainMaterial);
+                ApplyMaterials(wrappedTop, mainMaterial, capMaterial);
+                // ---------------------------------------------
+                
                 StartCoroutine(AssignConvexColliderSafely(wrappedTop, 0.001f));
             }
         }
@@ -218,17 +226,18 @@ public class SlicerManager : MonoBehaviour
 
             if (bottomMesh != null)
             {
-                DropLastSubmeshIfAny(bottomMesh);
+                DropLastSubmeshIfAny(bottomMesh); // Remove EzySlice's simple cap
 
                 var M_bot = bottomMFTemp.transform.worldToLocalMatrix * mfObj.transform.localToWorldMatrix;
                 Vector3 planePointLocalBot = M_bot.MultiplyPoint3x4(localPoint);
                 Vector3 planeNormalLocalBot = M_bot.MultiplyVector(localNormal).normalized;
 
                 StripTrianglesOnPlane(bottomMesh, planePointLocalBot, planeNormalLocalBot, 1e-5f);
-                DropLastSubmeshIfAny(bottomMesh);
+                DropLastSubmeshIfAny(bottomMesh); // Clean again
 
                 bool capped = HoleAwareCapper.AddCapFromPlaneSection(
                     bottomMesh, planePointLocalBot, planeNormalLocalBot,
+                    capMaterial, // <-- FIX: Pass the cap material
                     flipNormal: true, weldEps: 2e-4f, tolOnPlane: 2e-4f, minLoopArea: 1e-5f,
                     label: "Bottom");
                 if (!capped) Debug.LogWarning("Bottom: cap returned false");
@@ -238,9 +247,11 @@ public class SlicerManager : MonoBehaviour
 
             if (bottomMesh != null)
             {
-                var srcMat = target.GetComponentInChildren<Renderer>()?.sharedMaterial;
-                wrappedBottom = ctObjectManager.SpawnCTObjectChild(bottom.name, bottomMesh, target, srcMat);
-                EnsureRenderableMaterial(wrappedBottom);
+                // --- FIX: Spawn and apply MULTIPLE materials ---
+                wrappedBottom = ctObjectManager.SpawnCTObjectChild(bottom.name, bottomMesh, target, mainMaterial);
+                ApplyMaterials(wrappedBottom, mainMaterial, capMaterial);
+                // ---------------------------------------------
+                
                 StartCoroutine(AssignConvexColliderSafely(wrappedBottom, 0.001f));
             }
         }
@@ -249,7 +260,6 @@ public class SlicerManager : MonoBehaviour
             Debug.LogWarning("Bottom: CreateLowerHull returned null");
         }
 
-        // History + UI cleanup
         slicerHistory.AddRecord(target, wrappedTop, wrappedBottom);
 
         var row = target.GetComponent<CTRowHolder>();
@@ -261,28 +271,104 @@ public class SlicerManager : MonoBehaviour
         target.SetActive(false);
     }
 
-    static void EnsureRenderableMaterial(GameObject go)
+    // --- FIX: New helper function to apply materials ---
+    void ApplyMaterials(GameObject go, Material originalMaterial, Material capMaterial)
     {
         if (go == null) return;
         var rend = go.GetComponentInChildren<Renderer>();
         if (rend == null) return;
-
-#if USING_URP
-        var fallback = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-#else
-        var fallback = new Material(Shader.Find("Standard"));
-#endif
-        var mats = rend.sharedMaterials;
-        bool needsFix = (mats == null || mats.Length == 0);
-        if (!needsFix)
+        
+        // We know HoleAwareCapper creates 2 submeshes:
+        // 0 = original geometry
+        // 1 = cap geometry
+        
+        var mats = new Material[2];
+        
+        // Find a fallback material if original is null
+        if (originalMaterial != null)
         {
-            foreach (var m in mats)
+            mats[0] = originalMaterial;
+        }
+        else
+        {
+            #if USING_URP
+            mats[0] = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            #else
+            mats[0] = new Material(Shader.Find("Standard"));
+            #endif
+        }
+        
+        // Use specified cap material, or a fallback if it's null
+        if (capMaterial != null)
+        {
+            mats[1] = capMaterial;
+        }
+        else
+        {
+            Debug.LogWarning("Cap Material is not set in SlicerManager. Using fallback.");
+            #if USING_URP
+            mats[1] = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            #else
+            mats[1] = new Material(Shader.Find("Standard"));
+            #endif
+            mats[1].color = Color.magenta; // Default to magenta if not set
+        }
+
+        rend.materials = mats;
+    }
+
+
+    static void EnsureRenderableMaterial(GameObject go)
+    {
+        // This function is less important now but keep it for safety
+        if (go == null) return;
+        var rend = go.GetComponentInChildren<Renderer>();
+        if (rend == null) return;
+
+        var mats = rend.sharedMaterials;
+        if (mats == null || mats.Length == 0)
+        {
+             ApplyFallbackMaterial(rend);
+             return;
+        }
+        
+        bool needsFix = false;
+        foreach (var m in mats)
+        {
+            if (m == null || m.shader == null || m.shader.name.Contains("Hidden"))
             {
-                if (m == null || m.shader == null || m.shader.name.Contains("Hidden")) { needsFix = true; break; }
+                needsFix = true;
+                break;
             }
         }
-        if (needsFix) rend.sharedMaterial = fallback;
+        
+        if (needsFix)
+        {
+            // Re-apply materials, which handles nulls
+            Debug.LogWarning($"Found bad material on {go.name}, attempting to fix.");
+            var slicerMan = FindObjectOfType<SlicerManager>(); // Bit of a hack
+            if (slicerMan != null)
+            {
+                slicerMan.ApplyMaterials(go, rend.sharedMaterials.FirstOrDefault(), slicerMan.capMaterial);
+            }
+            else
+            {
+                ApplyFallbackMaterial(rend);
+            }
+        }
     }
+
+    static void ApplyFallbackMaterial(Renderer rend)
+    {
+        #if USING_URP
+        var fallback = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        #else
+        var fallback = new Material(Shader.Find("Standard"));
+        #endif
+        rend.sharedMaterials = new Material[] { fallback, fallback };
+    }
+    
+    // --- (Rest of SlicerManager is unchanged) ---
 
     static void DropLastSubmeshIfAny(Mesh mesh)
     {
@@ -290,14 +376,25 @@ public class SlicerManager : MonoBehaviour
         int sc = mesh.subMeshCount;
         if (sc <= 1) return;
 
-        var all = new List<int>(mesh.vertexCount * 3);
+        var allTris = new List<int>();
         for (int s = 0; s < sc - 1; s++)
         {
-            var tris = mesh.GetTriangles(s);
-            if (tris != null && tris.Length > 0) all.AddRange(tris);
+            var tris = new List<int>();
+            mesh.GetTriangles(tris, s);
+            if (tris.Count > 0) allTris.AddRange(tris);
         }
+        
+        if (allTris.Count == 0 && sc > 1)
+        {
+            // Edge case: all geometry was in the last submesh.
+            // Keep submesh 0's triangles (which is empty)
+            mesh.subMeshCount = 1;
+            mesh.SetTriangles(new int[0], 0);
+            return;
+        }
+
         mesh.subMeshCount = 1;
-        mesh.SetTriangles(all, 0);
+        mesh.SetTriangles(allTris, 0);
     }
 
     static void StripTrianglesOnPlane(Mesh mesh, Vector3 planePointLocal, Vector3 planeNormalLocal, float tol = 1e-5f)
@@ -306,29 +403,46 @@ public class SlicerManager : MonoBehaviour
         planeNormalLocal = planeNormalLocal.normalized;
 
         var verts = mesh.vertices;
-        var tris  = mesh.triangles;
-        if (verts == null || verts.Length == 0 || tris == null || tris.Length == 0) return;
+        if (verts == null || verts.Length == 0) return;
 
-        var keep = new List<int>(tris.Length);
+        var keep = new List<int>();
         int removed = 0;
-
-        for (int t = 0; t < tris.Length; t += 3)
+        
+        for (int s = 0; s < mesh.subMeshCount; s++)
         {
-            int i0 = tris[t], i1 = tris[t + 1], i2 = tris[t + 2];
-            Vector3 p0 = verts[i0], p1 = verts[i1], p2 = verts[i2];
+            var tris = new List<int>();
+            mesh.GetTriangles(tris, s);
+            if (tris.Count == 0) continue;
+            
+            var subKeep = new List<int>(tris.Count);
+            for (int t = 0; t < tris.Count; t += 3)
+            {
+                int i0 = tris[t], i1 = tris[t + 1], i2 = tris[t + 2];
+                // Check for invalid indices
+                if (i0 >= verts.Length || i1 >= verts.Length || i2 >= verts.Length)
+                {
+                    removed++;
+                    continue;
+                }
+                Vector3 p0 = verts[i0], p1 = verts[i1], p2 = verts[i2];
 
-            float d0 = Vector3.Dot(p0 - planePointLocal, planeNormalLocal);
-            float d1 = Vector3.Dot(p1 - planePointLocal, planeNormalLocal);
-            float d2 = Vector3.Dot(p2 - planePointLocal, planeNormalLocal);
+                float d0 = Vector3.Dot(p0 - planePointLocal, planeNormalLocal);
+                float d1 = Vector3.Dot(p1 - planePointLocal, planeNormalLocal);
+                float d2 = Vector3.Dot(p2 - planePointLocal, planeNormalLocal);
 
-            bool coplanar = Mathf.Abs(d0) <= tol && Mathf.Abs(d1) <= tol && Mathf.Abs(d2) <= tol;
-            if (!coplanar) { keep.Add(i0); keep.Add(i1); keep.Add(i2); }
-            else removed++;
+                bool coplanar = Mathf.Abs(d0) <= tol && Mathf.Abs(d1) <= tol && Mathf.Abs(d2) <= tol;
+                if (!coplanar) { subKeep.Add(i0); subKeep.Add(i1); subKeep.Add(i2); }
+                else removed++;
+            }
+            // Temporarily store tris to re-add them later
+            keep.AddRange(subKeep);
         }
 
-        if (keep.Count != tris.Length)
+
+        if (removed > 0)
         {
-            mesh.triangles = keep.ToArray();
+            mesh.subMeshCount = 1; // Collapse to one submesh after stripping
+            mesh.SetTriangles(keep.ToArray(), 0);
             mesh.RecalculateBounds();
             Debug.Log($"StripTrianglesOnPlane: removed={removed}, kept={keep.Count/3}");
         }
