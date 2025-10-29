@@ -56,7 +56,7 @@ public class SlicerManager : MonoBehaviour
 
     void Update()
     {
-        // PC input
+        // PC input → raycast from mouse (or screen center if no mouse)
         if (PCSliceObjAction.action.WasPressedThisFrame())
         {
             Vector2 screenPos = (Mouse.current != null && Mouse.current.position.IsActuated())
@@ -67,7 +67,7 @@ public class SlicerManager : MonoBehaviour
             CheckSlice(ray);
         }
 
-        // XR input
+        // XR input → raycast from controller
         if (XRSliceObjAction.action.WasPressedThisFrame() && rightController != null)
         {
             Ray ray = new Ray(rightController.transform.position, rightController.transform.forward);
@@ -75,6 +75,7 @@ public class SlicerManager : MonoBehaviour
         }
     }
 
+    // Raycast and gate by tag + heartbeat animation state
     private void CheckSlice(Ray ray, float distance = 100f)
     {
         if (Physics.Raycast(ray, out RaycastHit hit, distance))
@@ -87,6 +88,7 @@ public class SlicerManager : MonoBehaviour
         }
     }
 
+    // Block slicing if the heartbeat animation is running
     private bool CanSlice(GameObject target)
     {
         var heartbeat = target.GetComponentInParent<HeartBeatPart>();
@@ -100,6 +102,7 @@ public class SlicerManager : MonoBehaviour
         return true;
     }
 
+    // Two-click workflow: first click marks the start; second click slices
     void HandleSliceClick(Vector3 hitPoint, GameObject hitObject)
     {
         MeshFilter mf = hitObject.GetComponentInChildren<MeshFilter>();
@@ -134,6 +137,7 @@ public class SlicerManager : MonoBehaviour
         }
     }
 
+    // Build slice plane from two points and camera forward (stable/intuitive normal)
     void PerformSlice(Vector3 pointA, Vector3 pointB, GameObject target)
     {
         Vector3 cutLine = (pointB - pointA).normalized;
@@ -154,7 +158,10 @@ public class SlicerManager : MonoBehaviour
         SliceObject(target, plane, planePoint);
     }
 
-    // ===== MAIN SLICING (minimal change, preserves materials + caps) =====
+    // MAIN: slice via SliceInstantiate in WORLD space
+    // - Preserves original submeshes/materials
+    // - Adds cap as the LAST submesh/material
+    // - We KEEP caps by default
     void SliceObject(GameObject target, EzySlice.Plane worldPlane, Vector3 worldPoint)
     {
         if (target == null) return;
@@ -165,11 +172,10 @@ public class SlicerManager : MonoBehaviour
         GameObject mfObj = mf.gameObject;
         var srcRenderer = mfObj.GetComponent<MeshRenderer>();
 
-        // Use SliceInstantiate in WORLD space so it keeps original submeshes/materials + adds cap as last submesh/material.
         GameObject[] pieces = mfObj.SliceInstantiate(worldPoint, worldPlane.normal, null);
         if (pieces == null || pieces.Length == 0) return;
 
-        // Snap temp hulls to original transform for consistent world projection
+        // Place temp hulls at the source transform for consistent cap UV projection
         GameObject tempUpper = null, tempLower = null;
         foreach (var p in pieces)
         {
@@ -179,7 +185,7 @@ public class SlicerManager : MonoBehaviour
             else if (p.name.Contains("Lower_Hull")) tempLower = p;
             else
             {
-                // Heuristic: dot with plane normal to decide side
+                // Fallback side detection
                 if (Vector3.Dot(p.transform.position - worldPoint, worldPlane.normal) >= 0) tempUpper = p;
                 else tempLower = p;
             }
@@ -191,7 +197,7 @@ public class SlicerManager : MonoBehaviour
         // ---- TOP HULL ----
         if (tempUpper != null)
         {
-            // Fix cap UVs so cap uses a single 0..1 tile (prevents 100x tiling)
+            // Normalize cap UVs to a single 0..1 tile (prevents heavy tiling)
             FixCapUVs(tempUpper, worldPlane.normal);
 
             var upMF = tempUpper.GetComponentInChildren<MeshFilter>();
@@ -201,10 +207,13 @@ public class SlicerManager : MonoBehaviour
                 Mesh upMesh = upMF.sharedMesh;
                 Material[] upMats = upMR.sharedMaterials; // includes cap as last entry
 
+                // If you want NO CAPS later, uncomment this line:
+                // RemoveCaps(upMesh, ref upMats);
+
                 string childName = target.name + "_Top";
                 Destroy(tempUpper);
 
-                // Spawn child via your manager (keeps your usual components/prefab)
+                // Spawn child via your manager (keeps your components/prefab)
                 Material firstMat = (upMats != null && upMats.Length > 0) ? upMats[0] : (srcRenderer != null ? srcRenderer.sharedMaterial : null);
                 wrappedTop = ctObjectManager.SpawnCTObjectChild(childName, upMesh, target, firstMat);
 
@@ -213,10 +222,7 @@ public class SlicerManager : MonoBehaviour
                     if (ParentObject != null) wrappedTop.transform.SetParent(ParentObject.transform, true);
                     else wrappedTop.transform.SetParent(target.transform.parent, true);
 
-                    try { wrappedTop.tag = target.tag; } catch { }
-                    wrappedTop.layer = target.layer;
-
-                    // Restore full material array (so cap material remains)
+                    // Apply full materials array (keeps cap material)
                     var dstMR = wrappedTop.GetComponentInChildren<MeshRenderer>();
                     if (dstMR != null && upMats != null && upMats.Length > 0)
                         dstMR.sharedMaterials = upMats;
@@ -242,6 +248,9 @@ public class SlicerManager : MonoBehaviour
                 Mesh loMesh = loMF.sharedMesh;
                 Material[] loMats = loMR.sharedMaterials;
 
+                // If you want NO CAPS later, uncomment this line:
+                // RemoveCaps(loMesh, ref loMats);
+
                 string childName = target.name + "_Bottom";
                 Destroy(tempLower);
 
@@ -252,9 +261,6 @@ public class SlicerManager : MonoBehaviour
                 {
                     if (ParentObject != null) wrappedBottom.transform.SetParent(ParentObject.transform, true);
                     else wrappedBottom.transform.SetParent(target.transform.parent, true);
-
-                    try { wrappedBottom.tag = target.tag; } catch { }
-                    wrappedBottom.layer = target.layer;
 
                     var dstMR = wrappedBottom.GetComponentInChildren<MeshRenderer>();
                     if (dstMR != null && loMats != null && loMats.Length > 0)
@@ -283,6 +289,8 @@ public class SlicerManager : MonoBehaviour
     }
 
     // ===== Helpers =====
+
+    // Copy pos/rot/scale exactly
     void CopyTransform(Transform source, Transform target)
     {
         target.position = source.position;
@@ -347,6 +355,22 @@ public class SlicerManager : MonoBehaviour
         }
 
         mesh.uv = uvs;
+    }
+
+    // OPTIONAL: remove the cap by deleting the last submesh and last material.
+    // Usage: uncomment calls in TOP/BOTTOM hull sections above.
+    static void RemoveCaps(Mesh mesh, ref Material[] mats)
+    {
+        if (mesh == null || mats == null) return;
+        if (mesh.subMeshCount <= 1 || mats.Length <= 1) return;
+
+        // drop last submesh (cap)
+        mesh.subMeshCount = mesh.subMeshCount - 1;
+
+        // drop last material (cap)
+        var newMats = new Material[mats.Length - 1];
+        for (int i = 0; i < newMats.Length; i++) newMats[i] = mats[i];
+        mats = newMats;
     }
 
     // Decimation + convex collider + MaintainGrabOffset — same as before
@@ -427,6 +451,7 @@ public class SlicerManager : MonoBehaviour
         grab.RecomputeAttachFromCollider();
     }
 
+    // Small visual to confirm first click
     void PlaceMarker(Vector3 position)
     {
         if (markerPrefab != null)
