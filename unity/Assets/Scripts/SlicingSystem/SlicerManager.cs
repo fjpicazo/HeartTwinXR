@@ -13,9 +13,6 @@ public class SlicerManager : MonoBehaviour
     public GameObject CTComponentsPrefab;
     public GameObject ParentObject;
 
-    [Header("Cap Settings")]
-    public Material capMaterial; // ← optional: assign to control cap look (kept as last submesh)
-
     [Header("Input Settings")]
     public InputActionReference PCSliceObjAction;
     public InputActionReference XRSliceObjAction;
@@ -48,7 +45,7 @@ public class SlicerManager : MonoBehaviour
     {
         PCSliceObjAction.action.Enable();
         XRSliceObjAction.action.Enable();
-        ToastNotificationController.Instance?.ShowToast("Slice mode active. Drag gizmo to move plane.", 3f);
+        ToastNotificationController.Instance?.ShowToast("Slice mode active. Click two points on a sliceable object.", 3f);
     }
 
     void OnDisable()
@@ -140,9 +137,14 @@ public class SlicerManager : MonoBehaviour
     void PerformSlice(Vector3 pointA, Vector3 pointB, GameObject target)
     {
         Vector3 cutLine = (pointB - pointA).normalized;
-        Camera cam = CameraProxy.Instance.GetCamera();
-        Vector3 screenForward = cam.transform.forward;
+        Camera cam = CameraProxy.Instance != null ? CameraProxy.Instance.GetCamera() : Camera.main;
+        if (cam == null)
+        {
+            Debug.LogError("SlicerManager: No camera found for slicing.");
+            return;
+        }
 
+        Vector3 screenForward = cam.transform.forward;
         Vector3 planeNormal = Vector3.Cross(cutLine, screenForward).normalized;
         Vector3 planePoint = pointA;
 
@@ -152,7 +154,7 @@ public class SlicerManager : MonoBehaviour
         SliceObject(target, plane, planePoint);
     }
 
-    // Keep caps: do NOT call RemoveCaps; pass capMaterial into SliceInstantiate
+    // ===== MAIN SLICING (minimal change, preserves materials + caps) =====
     void SliceObject(GameObject target, EzySlice.Plane worldPlane, Vector3 worldPoint)
     {
         if (target == null) return;
@@ -163,10 +165,11 @@ public class SlicerManager : MonoBehaviour
         GameObject mfObj = mf.gameObject;
         var srcRenderer = mfObj.GetComponent<MeshRenderer>();
 
-        // Use capMaterial so the last submesh = cap uses your chosen material (or default if null)
-        GameObject[] pieces = mfObj.SliceInstantiate(worldPoint, worldPlane.normal, capMaterial);
+        // Use SliceInstantiate in WORLD space so it keeps original submeshes/materials + adds cap as last submesh/material.
+        GameObject[] pieces = mfObj.SliceInstantiate(worldPoint, worldPlane.normal, null);
         if (pieces == null || pieces.Length == 0) return;
 
+        // Snap temp hulls to original transform for consistent world projection
         GameObject tempUpper = null, tempLower = null;
         foreach (var p in pieces)
         {
@@ -176,6 +179,7 @@ public class SlicerManager : MonoBehaviour
             else if (p.name.Contains("Lower_Hull")) tempLower = p;
             else
             {
+                // Heuristic: dot with plane normal to decide side
                 if (Vector3.Dot(p.transform.position - worldPoint, worldPlane.normal) >= 0) tempUpper = p;
                 else tempLower = p;
             }
@@ -184,20 +188,23 @@ public class SlicerManager : MonoBehaviour
         GameObject wrappedTop = null;
         GameObject wrappedBottom = null;
 
+        // ---- TOP HULL ----
         if (tempUpper != null)
         {
+            // Fix cap UVs so cap uses a single 0..1 tile (prevents 100x tiling)
+            FixCapUVs(tempUpper, worldPlane.normal);
+
             var upMF = tempUpper.GetComponentInChildren<MeshFilter>();
             var upMR = tempUpper.GetComponentInChildren<MeshRenderer>();
             if (upMF != null && upMR != null)
             {
-                // KEEP caps: do not strip last submesh
                 Mesh upMesh = upMF.sharedMesh;
                 Material[] upMats = upMR.sharedMaterials; // includes cap as last entry
 
                 string childName = target.name + "_Top";
                 Destroy(tempUpper);
 
-                // Spawn child with a placeholder material, then immediately restore full array
+                // Spawn child via your manager (keeps your usual components/prefab)
                 Material firstMat = (upMats != null && upMats.Length > 0) ? upMats[0] : (srcRenderer != null ? srcRenderer.sharedMaterial : null);
                 wrappedTop = ctObjectManager.SpawnCTObjectChild(childName, upMesh, target, firstMat);
 
@@ -206,9 +213,10 @@ public class SlicerManager : MonoBehaviour
                     if (ParentObject != null) wrappedTop.transform.SetParent(ParentObject.transform, true);
                     else wrappedTop.transform.SetParent(target.transform.parent, true);
 
-                    try { wrappedTop.tag = target.tag; } catch {}
+                    try { wrappedTop.tag = target.tag; } catch { }
                     wrappedTop.layer = target.layer;
 
+                    // Restore full material array (so cap material remains)
                     var dstMR = wrappedTop.GetComponentInChildren<MeshRenderer>();
                     if (dstMR != null && upMats != null && upMats.Length > 0)
                         dstMR.sharedMaterials = upMats;
@@ -222,14 +230,17 @@ public class SlicerManager : MonoBehaviour
             }
         }
 
+        // ---- BOTTOM HULL ----
         if (tempLower != null)
         {
+            FixCapUVs(tempLower, worldPlane.normal);
+
             var loMF = tempLower.GetComponentInChildren<MeshFilter>();
             var loMR = tempLower.GetComponentInChildren<MeshRenderer>();
             if (loMF != null && loMR != null)
             {
                 Mesh loMesh = loMF.sharedMesh;
-                Material[] loMats = loMR.sharedMaterials; // includes cap as last entry
+                Material[] loMats = loMR.sharedMaterials;
 
                 string childName = target.name + "_Bottom";
                 Destroy(tempLower);
@@ -242,7 +253,7 @@ public class SlicerManager : MonoBehaviour
                     if (ParentObject != null) wrappedBottom.transform.SetParent(ParentObject.transform, true);
                     else wrappedBottom.transform.SetParent(target.transform.parent, true);
 
-                    try { wrappedBottom.tag = target.tag; } catch {}
+                    try { wrappedBottom.tag = target.tag; } catch { }
                     wrappedBottom.layer = target.layer;
 
                     var dstMR = wrappedBottom.GetComponentInChildren<MeshRenderer>();
@@ -258,7 +269,7 @@ public class SlicerManager : MonoBehaviour
             }
         }
 
-        // history + UI
+        // History/UI like before
         slicerHistory.AddRecord(target, wrappedTop, wrappedBottom);
 
         var row = target.GetComponent<CTRowHolder>();
@@ -267,10 +278,11 @@ public class SlicerManager : MonoBehaviour
             opacityUIManager.DeleteSubRow(target.transform, row.uiSubMenu.transform);
         }
 
-        // hide original
+        // Hide original
         target.SetActive(false);
     }
 
+    // ===== Helpers =====
     void CopyTransform(Transform source, Transform target)
     {
         target.position = source.position;
@@ -278,9 +290,66 @@ public class SlicerManager : MonoBehaviour
         target.localScale = source.lossyScale;
     }
 
-    // Kept for reference, but unused now that caps are wanted.
-    void RemoveCaps(GameObject obj) { /* intentionally unused */ }
+    // Build two axes on the plane normal
+    static void BuildPlaneBasis(Vector3 n, out Vector3 u, out Vector3 v)
+    {
+        Vector3 refAxis = (Mathf.Abs(Vector3.Dot(n, Vector3.up)) < 0.9f) ? Vector3.up : Vector3.right;
+        u = Vector3.Normalize(Vector3.Cross(refAxis, n));
+        v = Vector3.Cross(n, u);
+    }
 
+    // Recompute UVs for the LAST submesh (cap) so it maps once (0..1) across the cut
+    static void FixCapUVs(GameObject hullGO, Vector3 planeNormal)
+    {
+        var mf = hullGO.GetComponentInChildren<MeshFilter>();
+        if (mf == null || mf.sharedMesh == null) return;
+
+        var mesh = mf.sharedMesh;
+        int capSub = mesh.subMeshCount - 1;
+        if (capSub < 0) return;
+
+        var tris = mesh.GetTriangles(capSub);
+        if (tris == null || tris.Length == 0) return;
+
+        var verts = mesh.vertices;
+        var uvs = mesh.uv;
+        if (uvs == null || uvs.Length != verts.Length) uvs = new Vector2[verts.Length];
+
+        BuildPlaneBasis(planeNormal.normalized, out var U, out var V);
+
+        // gather unique vertex indices used by the cap
+        var used = new HashSet<int>();
+        for (int i = 0; i < tris.Length; i++) used.Add(tris[i]);
+
+        // compute projected bounds in world space
+        float minU = float.PositiveInfinity, minV = float.PositiveInfinity;
+        float maxU = float.NegativeInfinity, maxV = float.NegativeInfinity;
+
+        foreach (int vi in used)
+        {
+            Vector3 wp = hullGO.transform.TransformPoint(verts[vi]); // local -> world
+            float pu = Vector3.Dot(wp, U);
+            float pv = Vector3.Dot(wp, V);
+            if (pu < minU) minU = pu; if (pu > maxU) maxU = pu;
+            if (pv < minV) minV = pv; if (pv > maxV) maxV = pv;
+        }
+
+        float du = Mathf.Max(1e-6f, maxU - minU);
+        float dv = Mathf.Max(1e-6f, maxV - minV);
+
+        // write normalized UVs 0..1
+        foreach (int vi in used)
+        {
+            Vector3 wp = hullGO.transform.TransformPoint(verts[vi]);
+            float pu = Vector3.Dot(wp, U);
+            float pv = Vector3.Dot(wp, V);
+            uvs[vi] = new Vector2((pu - minU) / du, (pv - minV) / dv);
+        }
+
+        mesh.uv = uvs;
+    }
+
+    // Decimation + convex collider + MaintainGrabOffset — same as before
     IEnumerator AssignConvexColliderSafely(GameObject wrapper, float quality)
     {
         if (wrapper == null) yield break;
