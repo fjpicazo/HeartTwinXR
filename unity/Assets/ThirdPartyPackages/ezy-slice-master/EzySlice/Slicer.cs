@@ -102,7 +102,7 @@ namespace EzySlice
 
             // --- Capping accumulators ---
             List<Vector2> cap_pts2D = new List<Vector2>();
-            // We'll build adjacency later from an edge multiset w/ parity cleanup
+            // adjacency is built after parity cleanup
             Dictionary<int, List<int>> cap_adj = new Dictionary<int, List<int>>();
             Dictionary<(int, int), int> cap_q2idx = new Dictionary<(int, int), int>();
             Dictionary<EdgeKey, int> cap_edgeCounts = new Dictionary<EdgeKey, int>(512);
@@ -212,11 +212,11 @@ namespace EzySlice
             Debug.Log($"[Capping] Edge parity cleanup: kept {kept}, removed {removed} duplicate overlaps. Nodes: {cap_adj.Count}");
 
             // -----------------------------
-            // 3) Generate hole-aware cap (loops → tessellate)
+            // 3) Generate hole-aware caps (multi-island → tessellate each)
             // -----------------------------
             List<Triangle> customCapTriangles = null;
             if (cap_adj.Count >= 3 && cap_pts2D.Count >= 3 && planePointLocal.HasValue) {
-                Debug.Log("[EzySlice Modified] Starting Hole-Aware Capping...");
+                Debug.Log("[EzySlice Modified] Starting Hole-Aware Capping (multi-island)...");
                 customCapTriangles = GenerateHoleAwareCap(cap_adj, cap_pts2D, planePointLocal.Value, pl.normal, u, v, region);
                 if (customCapTriangles == null || customCapTriangles.Count == 0)
                     Debug.LogWarning("[EzySlice Modified] Hole-Aware Capping failed to generate triangles.");
@@ -296,16 +296,8 @@ namespace EzySlice
             return newIndex;
         }
 
-        private static void AddAdjEdge(Dictionary<int, List<int>> adj, int a_idx, int b_idx)
-        {
-            if (!adj.TryGetValue(a_idx, out var la)) adj[a_idx] = la = new List<int>(2);
-            if (!adj.TryGetValue(b_idx, out var lb)) adj[b_idx] = lb = new List<int>(2);
-            if (!la.Contains(b_idx)) la.Add(b_idx);
-            if (!lb.Contains(a_idx)) lb.Add(a_idx);
-        }
-
         // -----------------------------
-        // Cap generation (with robust loop extraction)
+        // Cap generation (multi-island, robust loop extraction)
         // -----------------------------
         private static List<Triangle> GenerateHoleAwareCap(
             Dictionary<int, List<int>> adj,
@@ -341,7 +333,6 @@ namespace EzySlice
             var adjWork = new Dictionary<int, Stack<int>>(adj.Count);
             foreach (var kv in adj) {
                 var st = new Stack<int>(kv.Value.Count);
-                // push neighbors (order doesn't matter; we just need a multiset-like structure)
                 foreach (var nbor in kv.Value) st.Push(nbor);
                 adjWork[kv.Key] = st;
             }
@@ -435,111 +426,125 @@ namespace EzySlice
                 loopIndex++;
             }
 
-            Debug.Log($"[EzySlice Modified - Capping] Cleaned/Simplified to {rings.Count} valid rings (min area: {minLoopArea}).");
+            Debug.Log($"[EzySlice Modified - Capping] Cleaned/Simplified to {rings.Count} valid loops (min area: {minLoopArea}).");
             if (rings.Count == 0) return null;
 
-            // 3) Pick outer (largest abs area)
-            int nLoops = rings.Count;
-            int outerLoopIndex = -1; float maxAbsArea = 0;
-            for (int i = 0; i < nLoops; i++) {
-                float absArea = Mathf.Abs(ringAreas[i]);
-                if (absArea > maxAbsArea) { maxAbsArea = absArea; outerLoopIndex = i; }
-            }
-            if (outerLoopIndex == -1) { Debug.LogError("Could not identify outer loop!"); return null; }
-            Debug.Log($"[EzySlice Modified - Capping] Outer loop index: {outerLoopIndex} (Area: {ringAreas[outerLoopIndex]}). Total valid rings: {nLoops}");
+            // 3) Build containment: for each loop, find its IMMEDIATE parent (smallest area container)
+            int L = rings.Count;
+            int[] parent = new int[L]; for (int i = 0; i < L; i++) parent[i] = -1;
 
-            // 4) Tessellate with LibTessDotNet
-            var tess = new LT.Tess { NoEmptyPolygons = true };
-            int addedContours = 0;
-            for (int i = 0; i < nLoops; i++) {
-                var ring = rings[i];
-                bool isOuter = (i == outerLoopIndex);
+            // representative point for each loop (use vertex 0)
+            Vector2[] rep = new Vector2[L];
+            for (int i = 0; i < L; i++) rep[i] = rings[i][0];
 
-                // check duplicates
-                bool hasDup = false;
-                for (int k = 0; k < ring.Count; k++) {
-                    if ((ring[k] - ring[(k + 1) % ring.Count]).sqrMagnitude < 1e-12f) { hasDup = true; break; }
+            for (int i = 0; i < L; i++) {
+                float ai = Mathf.Abs(ringAreas[i]);
+                int bestParent = -1;
+                float bestArea = float.PositiveInfinity;
+                for (int j = 0; j < L; j++) {
+                    if (i == j) continue;
+                    float aj = Mathf.Abs(ringAreas[j]);
+                    if (aj <= ai) continue; // parent must be strictly larger
+                    if (PointInPolygon(rep[i], rings[j])) {
+                        if (aj < bestArea) { bestArea = aj; bestParent = j; }
+                    }
                 }
-                if (hasDup) { Debug.LogError($"Skipping AddContour for loop {i} due to duplicate consecutive points."); continue; }
-
-                var contourVertices = new LT.ContourVertex[ring.Count];
-                for (int k = 0; k < ring.Count; k++) {
-                    contourVertices[k].Position = new LT.Vec3(ring[k].x, ring[k].y, 0);
-                }
-
-                // Ensure LibTess orientation: outer CCW, holes CW
-                float currentArea = ringAreas[i];
-                bool isCurrentlyCCW = currentArea > 0;
-
-                if (isOuter && !isCurrentlyCCW) {
-                    System.Array.Reverse(contourVertices);
-                } else if (!isOuter && isCurrentlyCCW) {
-                    System.Array.Reverse(contourVertices);
-                }
-
-                try {
-                    tess.AddContour(contourVertices);
-                    addedContours++;
-                } catch (System.Exception e) {
-                    Debug.LogError($"AddContour FAILED for loop {i}: {e.Message}");
-                }
-            }
-            if (addedContours == 0) { Debug.LogError("No contours added to LibTess!"); return null; }
-
-            try {
-                tess.Tessellate(LT.WindingRule.NonZero, LT.ElementType.Polygons, 3);
-            } catch (System.Exception e) {
-                Debug.LogError($"Tessellate FAILED: {e.Message}\n{e.StackTrace}"); return null;
+                parent[i] = bestParent; // -1 if none -> outer loop
             }
 
-            Debug.Log($"Tessellation finished -> Vertices={tess.Vertices?.Length ?? 0}, Triangles={tess.ElementCount}");
-            if (tess.ElementCount == 0 || tess.Vertices == null || tess.Vertices.Length < 3) {
-                Debug.LogWarning("Tessellation produced no triangles.");
-                return null;
-            }
+            // 4) For each outer loop, collect its immediate children as holes, tessellate island
+            var allCapTris = new List<Triangle>(L * 8);
+            for (int outer = 0; outer < L; outer++) {
+                if (parent[outer] != -1) continue; // not an outer
 
-            // 5) Emit cap triangles in 3D
-            var capTris = new List<Triangle>(tess.ElementCount);
-            var tessVerts = tess.Vertices;
-            var tessElems = tess.Elements;
-            Vector3 capN = planeNormal;
-            Vector4 tangent = new Vector4(u.x, u.y, u.z, 1.0f);
-
-            for (int e = 0; e < tess.ElementCount; e++) {
-                int baseIdx = e * 3;
-                int i0_tess = tessElems[baseIdx + 0];
-                int i1_tess = tessElems[baseIdx + 1];
-                int i2_tess = tessElems[baseIdx + 2];
-
-                if (i0_tess < 0 || i0_tess >= tessVerts.Length ||
-                    i1_tess < 0 || i1_tess >= tessVerts.Length ||
-                    i2_tess < 0 || i2_tess >= tessVerts.Length) {
-                    Debug.LogError($"Tess index out of bounds! ({i0_tess}, {i1_tess}, {i2_tess}) vs Length {tessVerts.Length}");
-                    continue;
+                // Build island contours: outer + its direct children
+                var contours = new List<(int idx, bool isOuter)>();
+                contours.Add((outer, true));
+                for (int k = 0; k < L; k++) {
+                    if (parent[k] == outer) contours.Add((k, false));
                 }
 
-                Vector2 pA2D = new Vector2(tessVerts[i0_tess].Position.X, tessVerts[i0_tess].Position.Y);
-                Vector2 pB2D = new Vector2(tessVerts[i1_tess].Position.X, tessVerts[i1_tess].Position.Y);
-                Vector2 pC2D = new Vector2(tessVerts[i2_tess].Position.X, tessVerts[i2_tess].Position.Y);
+                if (contours.Count == 0) continue;
 
-                float triArea2D = (pB2D.x - pA2D.x) * (pC2D.y - pA2D.y) - (pB2D.y - pA2D.y) * (pC2D.x - pA2D.x);
-                if (triArea2D < 0) { // make CCW in 2D
-                    var tmp = pB2D; pB2D = pC2D; pC2D = tmp;
+                var tess = new LT.Tess { NoEmptyPolygons = true };
+                int added = 0;
+                for (int ci = 0; ci < contours.Count; ci++) {
+                    int idx = contours[ci].idx;
+                    bool isOuter = contours[ci].isOuter;
+                    var ring = rings[idx];
+
+                    // Skip degenerate consecutive duplicates
+                    bool hasDup = false;
+                    for (int k = 0; k < ring.Count; k++) {
+                        if ((ring[k] - ring[(k + 1) % ring.Count]).sqrMagnitude < 1e-12f) { hasDup = true; break; }
+                    }
+                    if (hasDup) { Debug.LogWarning($"Island {outer}: skipping loop {idx} due to dup verts"); continue; }
+
+                    var contourVertices = new LT.ContourVertex[ring.Count];
+                    for (int k = 0; k < ring.Count; k++) {
+                        contourVertices[k].Position = new LT.Vec3(ring[k].x, ring[k].y, 0);
+                    }
+
+                    // Enforce LibTess orientation rules
+                    bool isCurrentlyCCW = ringAreas[idx] > 0;
+                    if (isOuter && !isCurrentlyCCW) {
+                        System.Array.Reverse(contourVertices);
+                    } else if (!isOuter && isCurrentlyCCW) {
+                        System.Array.Reverse(contourVertices);
+                    }
+
+                    try { tess.AddContour(contourVertices); added++; }
+                    catch (System.Exception e) { Debug.LogError($"AddContour FAILED (loop {idx}): {e.Message}"); }
                 }
 
-                Vector3 pA3D = planeOrigin + u * pA2D.x + v * pA2D.y;
-                Vector3 pB3D = planeOrigin + u * pB2D.x + v * pB2D.y;
-                Vector3 pC3D = planeOrigin + u * pC2D.x + v * pC2D.y;
+                if (added == 0) continue;
 
-                Triangle tri = new Triangle(pA3D, pB3D, pC3D);
-                tri.SetUV(region.Map(pA2D), region.Map(pB2D), region.Map(pC2D));
-                tri.SetNormal(capN, capN, capN);
-                tri.SetTangent(tangent, tangent, tangent);
-                capTris.Add(tri);
+                try { tess.Tessellate(LT.WindingRule.NonZero, LT.ElementType.Polygons, 3); }
+                catch (System.Exception e) { Debug.LogError($"Tessellate FAILED (island {outer}): {e.Message}"); continue; }
+
+                if (tess.ElementCount == 0 || tess.Vertices == null || tess.Vertices.Length < 3) continue;
+
+                // Emit this island's cap triangles in 3D and append
+                var tessVerts = tess.Vertices;
+                var tessElems = tess.Elements;
+                Vector3 capN = planeNormal;
+                Vector4 tangent = new Vector4(u.x, u.y, u.z, 1.0f);
+
+                for (int e = 0; e < tess.ElementCount; e++) {
+                    int baseIdx = e * 3;
+                    int i0_tess = tessElems[baseIdx + 0];
+                    int i1_tess = tessElems[baseIdx + 1];
+                    int i2_tess = tessElems[baseIdx + 2];
+
+                    if (i0_tess < 0 || i0_tess >= tessVerts.Length ||
+                        i1_tess < 0 || i1_tess >= tessVerts.Length ||
+                        i2_tess < 0 || i2_tess >= tessVerts.Length) {
+                        Debug.LogError($"Tess index OOB ({i0_tess},{i1_tess},{i2_tess}) len {tessVerts.Length}");
+                        continue;
+                    }
+
+                    Vector2 pA2D = new Vector2(tessVerts[i0_tess].Position.X, tessVerts[i0_tess].Position.Y);
+                    Vector2 pB2D = new Vector2(tessVerts[i1_tess].Position.X, tessVerts[i1_tess].Position.Y);
+                    Vector2 pC2D = new Vector2(tessVerts[i2_tess].Position.X, tessVerts[i2_tess].Position.Y);
+
+                    // enforce CCW area in 2D
+                    float triArea2D = (pB2D.x - pA2D.x) * (pC2D.y - pA2D.y) - (pB2D.y - pA2D.y) * (pC2D.x - pA2D.x);
+                    if (triArea2D < 0) { var tmp = pB2D; pB2D = pC2D; pC2D = tmp; }
+
+                    Vector3 pA3D = planeOrigin + u * pA2D.x + v * pA2D.y;
+                    Vector3 pB3D = planeOrigin + u * pB2D.x + v * pB2D.y;
+                    Vector3 pC3D = planeOrigin + u * pC2D.x + v * pC2D.y;
+
+                    Triangle tri = new Triangle(pA3D, pB3D, pC3D);
+                    tri.SetUV(region.Map(pA2D), region.Map(pB2D), region.Map(pC2D));
+                    tri.SetNormal(capN, capN, capN);
+                    tri.SetTangent(tangent, tangent, tangent);
+                    allCapTris.Add(tri);
+                }
             }
 
-            Debug.Log($"Generated {capTris.Count} cap triangles from tessellation.");
-            return capTris;
+            Debug.Log($"Generated {allCapTris.Count} cap triangles across all islands.");
+            return allCapTris;
         }
 
         // -----------------------------
@@ -585,21 +590,21 @@ namespace EzySlice
                     if (crossMagSq / (secondLastToLast.sqrMagnitude * lastToFirst.sqrMagnitude) < toleranceSq) { output.RemoveAt(output.Count - 1); }
                 }
             }
-            if (output.Count >= 2 && (output[0] - output[output.Count - 1]).sqrMagnitude < toleranceSq) { output.RemoveAt(output.Count - 1); }
+            if (output.Count >= 2 && (output[0] - output[output.Count - 1]).sqrMagnitude < 1e-12f) { output.RemoveAt(output.Count - 1); }
             return output.Count >= 3 ? output : pts;
         }
 
-        private static bool IsSimplePolygon(List<int> loop, List<Vector2> pts2D) {
-            if (loop == null || loop.Count < 3) return false;
-            for (int i = 0; i < loop.Count; ++i) {
-                int currentIdx = loop[i];
-                int nextIdx = loop[(i + 1) % loop.Count];
-                if (currentIdx == nextIdx) { Debug.LogWarning($"Loop not simple: Duplicate index {currentIdx} @ {i}."); return false; }
-                if (currentIdx >= 0 && currentIdx < pts2D.Count && nextIdx >= 0 && nextIdx < pts2D.Count) {
-                    if ((pts2D[currentIdx] - pts2D[nextIdx]).sqrMagnitude < 1e-12f) { Debug.LogWarning($"Loop not simple: Points {currentIdx}/{nextIdx} too close."); return false; }
-                } else { Debug.LogError($"IsSimplePolygon: Invalid index {currentIdx} or {nextIdx} vs count {pts2D.Count}"); return false; }
+        private static bool PointInPolygon(Vector2 p, List<Vector2> poly) {
+            // standard ray-cast (odd-even)
+            bool inside = false;
+            int n = poly.Count;
+            for (int i = 0, j = n - 1; i < n; j = i++) {
+                Vector2 pi = poly[i], pj = poly[j];
+                bool intersect = ((pi.y > p.y) != (pj.y > p.y)) &&
+                                 (p.x < (pj.x - pi.x) * (p.y - pi.y) / (pj.y - pi.y + 1e-20f) + pi.x);
+                if (intersect) inside = !inside;
             }
-            return true;
+            return inside;
         }
 
         // -----------------------------
@@ -626,103 +631,147 @@ namespace EzySlice
             return CreateHull(mesh, total, customCap, crossSectionIndex, false);
         }
 
-        private static Mesh CreateHull(SlicedSubmesh[] meshes, int totalOriginalTris, List<Triangle> customCap, int crossIndexHint, bool isUpper) {
+        // Replace your existing CreateHull with this version.
+        // It preserves all original submeshes and appends caps into crossIndex.
+
+        private static Mesh CreateHull(
+            SlicedSubmesh[] meshes,
+            int totalOriginalTris,
+            List<Triangle> customCap,
+            int crossIndex,
+            bool isUpper)
+        {
+            int originalSubmeshCount = meshes.Length;
             int capTriCount = customCap != null ? customCap.Count : 0;
+
             if (totalOriginalTris <= 0 && capTriCount <= 0) {
                 Debug.LogWarning($"[CreateHull {(isUpper ? "Upper" : "Lower")}] No geometry. Returning null.");
                 return null;
             }
 
-            Mesh newMesh = new Mesh();
-            if ((totalOriginalTris + capTriCount) * 3 > 65535) {
+            var newMesh = new Mesh();
+            if ((totalOriginalTris + capTriCount) * 3 > 65535)
                 newMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
-            }
 
+            // Decide attributes by inspecting contributors and cap
             bool hasUV = capTriCount > 0, hasNormal = capTriCount > 0, hasTangent = capTriCount > 0;
-            if (!hasUV || !hasNormal || !hasTangent) {
-                for (int i = 0; i < meshes.Length; ++i) {
-                    bool contributes = meshes[i] != null && (isUpper ? meshes[i].upperHull.Count > 0 : meshes[i].lowerHull.Count > 0);
-                    if (contributes) {
-                        if (!hasUV) hasUV = meshes[i].hasUV;
-                        if (!hasNormal) hasNormal = meshes[i].hasNormal;
-                        if (!hasTangent) hasTangent = meshes[i].hasTangent;
-                        if (hasUV && hasNormal && hasTangent) break;
-                    }
-                }
+            for (int i = 0; i < meshes.Length && (!hasUV || !hasNormal || !hasTangent); ++i) {
+                var m = meshes[i];
+                if (m == null) continue;
+                var hull = isUpper ? m.upperHull : m.lowerHull;
+                if (hull.Count == 0) continue;
+                if (!hasUV) hasUV = m.hasUV;
+                if (!hasNormal) hasNormal = m.hasNormal;
+                if (!hasTangent) hasTangent = m.hasTangent;
             }
-            Debug.Log($"[CreateHull {(isUpper ? "Upper" : "Lower")}] Attributes: UV={hasUV}, Norm={hasNormal}, Tan={hasTangent}");
 
-            int totalVertsEstimate = (totalOriginalTris + capTriCount) * 3;
-            List<Vector3> vertices = new List<Vector3>(totalVertsEstimate);
-            List<Vector2> uvs = hasUV ? new List<Vector2>(totalVertsEstimate) : null;
-            List<Vector3> normals = hasNormal ? new List<Vector3>(totalVertsEstimate) : null;
-            List<Vector4> tangents = hasTangent ? new List<Vector4>(totalVertsEstimate) : null;
-            List<int> originalIndices = new List<int>(totalOriginalTris * 3);
-            List<int> capIndices = new List<int>(capTriCount * 3);
+            var vertices = new List<Vector3>((totalOriginalTris + capTriCount) * 3);
+            List<Vector2> uvs = hasUV ? new List<Vector2>((totalOriginalTris + capTriCount) * 3) : null;
+            List<Vector3> normals = hasNormal ? new List<Vector3>((totalOriginalTris + capTriCount) * 3) : null;
+            List<Vector4> tangents = hasTangent ? new List<Vector4>((totalOriginalTris + capTriCount) * 3) : null;
 
-            // 1) Original triangles
-            for (int submesh = 0; submesh < meshes.Length; submesh++) {
-                if (meshes[submesh] == null) continue;
-                List<Triangle> hull = isUpper ? meshes[submesh].upperHull : meshes[submesh].lowerHull;
+            // One index list per output submesh (preserve originals, plus room for cap index)
+            int outSubmeshCount = Mathf.Max(originalSubmeshCount, crossIndex + 1);
+            var submeshIndices = new List<int>[outSubmeshCount];
+            for (int s = 0; s < outSubmeshCount; s++)
+                submeshIndices[s] = new List<int>(1024);
+
+            // 1) Add original triangles into their original submesh slot
+            for (int s = 0; s < originalSubmeshCount; s++) {
+                var part = meshes[s];
+                if (part == null) continue;
+                var hull = isUpper ? part.upperHull : part.lowerHull;
+                if (hull.Count == 0) continue;
+
                 foreach (var tri in hull) {
-                    int i0 = vertices.Count, i1 = vertices.Count + 1, i2 = vertices.Count + 2;
-                    vertices.Add(tri.positionA); vertices.Add(tri.positionB); vertices.Add(tri.positionC);
-                    if (uvs != null) uvs.AddRange(hasUV ? new[] { tri.uvA, tri.uvB, tri.uvC } : new[] { Vector2.zero, Vector2.zero, Vector2.zero });
-                    if (normals != null) normals.AddRange(hasNormal ? new[] { tri.normalA, tri.normalB, tri.normalC } : new[] { Vector3.up, Vector3.up, Vector3.up });
-                    if (tangents != null) tangents.AddRange(hasTangent ? new[] { tri.tangentA, tri.tangentB, tri.tangentC } : new[] { new Vector4(1, 0, 0, 1), new Vector4(1, 0, 0, 1), new Vector4(1, 0, 0, 1) });
-                    originalIndices.Add(i0); originalIndices.Add(i1); originalIndices.Add(i2);
+                    int i0 = vertices.Count;
+                    int i1 = i0 + 1;
+                    int i2 = i0 + 2;
+
+                    vertices.Add(tri.positionA);
+                    vertices.Add(tri.positionB);
+                    vertices.Add(tri.positionC);
+
+                    if (uvs != null) {
+                        uvs.Add(tri.hasUV ? tri.uvA : Vector2.zero);
+                        uvs.Add(tri.hasUV ? tri.uvB : Vector2.zero);
+                        uvs.Add(tri.hasUV ? tri.uvC : Vector2.zero);
+                    }
+                    if (normals != null) {
+                        normals.Add(tri.hasNormal ? tri.normalA : Vector3.up);
+                        normals.Add(tri.hasNormal ? tri.normalB : Vector3.up);
+                        normals.Add(tri.hasNormal ? tri.normalC : Vector3.up);
+                    }
+                    if (tangents != null) {
+                        tangents.Add(tri.hasTangent ? tri.tangentA : new Vector4(1,0,0,1));
+                        tangents.Add(tri.hasTangent ? tri.tangentB : new Vector4(1,0,0,1));
+                        tangents.Add(tri.hasTangent ? tri.tangentC : new Vector4(1,0,0,1));
+                    }
+
+                    // Keep in SAME submesh 's'
+                    submeshIndices[s].Add(i0);
+                    submeshIndices[s].Add(i1);
+                    submeshIndices[s].Add(i2);
                 }
             }
-            Debug.Log($"[CreateHull {(isUpper ? "Upper" : "Lower")}] Added {originalIndices.Count / 3} original triangles.");
 
-            // 2) Cap triangles
+            // 2) Append cap triangles into crossIndex submesh
             if (customCap != null && capTriCount > 0) {
+                var dst = submeshIndices[crossIndex];
+
                 foreach (var tri in customCap) {
-                    int i0 = vertices.Count, i1 = vertices.Count + 1, i2 = vertices.Count + 2;
-                    vertices.Add(tri.positionA); vertices.Add(tri.positionB); vertices.Add(tri.positionC);
-                    if (uvs != null) uvs.AddRange(new[] { tri.uvA, tri.uvB, tri.uvC });
+                    int i0 = vertices.Count;
+                    int i1 = i0 + 1;
+                    int i2 = i0 + 2;
+
+                    vertices.Add(tri.positionA);
+                    vertices.Add(tri.positionB);
+                    vertices.Add(tri.positionC);
+
+                    if (uvs != null) {
+                        uvs.Add(tri.uvA);
+                        uvs.Add(tri.uvB);
+                        uvs.Add(tri.uvC);
+                    }
+
+                    // Flip normals for the "upper" half so both halves face outward
                     Vector3 nA = isUpper ? -tri.normalA : tri.normalA;
                     Vector3 nB = isUpper ? -tri.normalB : tri.normalB;
                     Vector3 nC = isUpper ? -tri.normalC : tri.normalC;
-                    if (normals != null) normals.AddRange(new[] { nA, nB, nC });
-                    if (tangents != null) tangents.AddRange(new[] { tri.tangentA, tri.tangentB, tri.tangentC });
+                    if (normals != null) {
+                        normals.Add(nA); normals.Add(nB); normals.Add(nC);
+                    }
+                    if (tangents != null) {
+                        tangents.Add(tri.tangentA); tangents.Add(tri.tangentB); tangents.Add(tri.tangentC);
+                    }
 
-                    if (isUpper) { capIndices.Add(i0); capIndices.Add(i1); capIndices.Add(i2); }
-                    else         { capIndices.Add(i0); capIndices.Add(i2); capIndices.Add(i1); } // reverse winding for opposite side
+                    // Keep triangle winding consistent with other halves:
+                    if (isUpper) { dst.Add(i0); dst.Add(i1); dst.Add(i2); }
+                    else         { dst.Add(i0); dst.Add(i2); dst.Add(i1); } // reverse for opposite side
                 }
-                Debug.Log($"[CreateHull {(isUpper ? "Upper" : "Lower")}] Added {capIndices.Count / 3} cap triangles.");
-            } else {
-                Debug.Log($"[CreateHull {(isUpper ? "Upper" : "Lower")}] No cap triangles to add.");
             }
 
-            // Finalize mesh
+            // 3) Finalize buffers
             newMesh.SetVertices(vertices);
-            if (uvs != null && uvs.Count == vertices.Count) newMesh.SetUVs(0, uvs); else if (uvs != null) Debug.LogError($"UV count ({uvs.Count}) != vert count ({vertices.Count})!");
-            if (normals != null && normals.Count == vertices.Count) newMesh.SetNormals(normals); else if (normals != null) Debug.LogError($"Normal count ({normals.Count}) != vert count ({vertices.Count})!");
-            if (tangents != null && tangents.Count == vertices.Count) newMesh.SetTangents(tangents); else if (tangents != null) Debug.LogError($"Tangent count ({tangents.Count}) != vert count ({vertices.Count})!");
+            if (uvs != null && uvs.Count == vertices.Count) newMesh.SetUVs(0, uvs);
+            if (normals != null && normals.Count == vertices.Count) newMesh.SetNormals(normals);
+            if (tangents != null && tangents.Count == vertices.Count) newMesh.SetTangents(tangents);
 
-            bool hasOriginalGeom = originalIndices.Count > 0;
-            bool hasCapGeom = capIndices.Count > 0;
+            // Count total tris to guard against empty
+            int totalTri = 0;
+            for (int s = 0; s < outSubmeshCount; s++) totalTri += submeshIndices[s].Count;
+            if (totalTri == 0) { Debug.LogError("[CreateHull] Mesh has NO triangles!"); return null; }
 
-            if (hasOriginalGeom && hasCapGeom) {
-                newMesh.subMeshCount = 2;
-                newMesh.SetTriangles(originalIndices.ToArray(), 0, false);
-                newMesh.SetTriangles(capIndices.ToArray(), 1, false);
-            } else if (hasOriginalGeom) {
-                newMesh.subMeshCount = 1;
-                newMesh.SetTriangles(originalIndices.ToArray(), 0, false);
-            } else if (hasCapGeom) {
-                newMesh.subMeshCount = 1;
-                newMesh.SetTriangles(capIndices.ToArray(), 0, false);
-                Debug.LogWarning($"[CreateHull {(isUpper ? "Upper" : "Lower")}] Mesh contains only cap geometry.");
-            } else {
-                Debug.LogError($"[CreateHull {(isUpper ? "Upper" : "Lower")}] Mesh has NO geometry!");
-                return null;
-            }
+            newMesh.subMeshCount = outSubmeshCount;
+            for (int s = 0; s < outSubmeshCount; s++)
+                newMesh.SetTriangles(submeshIndices[s], s, false);
 
             newMesh.RecalculateBounds();
-            Debug.Log($"[CreateHull {(isUpper ? "Upper" : "Lower")}] Finalized hull. Verts={newMesh.vertexCount}, Submeshes={newMesh.subMeshCount}");
+            // (Optional) leave normals/tangents as provided; they’re already set explicitly.
+
+            Debug.Log($"[CreateHull {(isUpper ? "Upper" : "Lower")}] Finalized. Verts={newMesh.vertexCount}, Submeshes={newMesh.subMeshCount}, CapInSubmesh={crossIndex}");
             return newMesh;
         }
+
     }
 }
