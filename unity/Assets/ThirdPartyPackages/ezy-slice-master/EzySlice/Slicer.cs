@@ -637,7 +637,7 @@ namespace EzySlice
         private static Mesh CreateHull(
             SlicedSubmesh[] meshes,
             int totalOriginalTris,
-            List<Triangle> customCap,
+            System.Collections.Generic.List<Triangle> customCap,
             int crossIndex,
             bool isUpper)
         {
@@ -665,16 +665,16 @@ namespace EzySlice
                 if (!hasTangent) hasTangent = m.hasTangent;
             }
 
-            var vertices = new List<Vector3>((totalOriginalTris + capTriCount) * 3);
-            List<Vector2> uvs = hasUV ? new List<Vector2>((totalOriginalTris + capTriCount) * 3) : null;
-            List<Vector3> normals = hasNormal ? new List<Vector3>((totalOriginalTris + capTriCount) * 3) : null;
-            List<Vector4> tangents = hasTangent ? new List<Vector4>((totalOriginalTris + capTriCount) * 3) : null;
+            var vertices = new System.Collections.Generic.List<Vector3>((totalOriginalTris + capTriCount) * 3);
+            System.Collections.Generic.List<Vector2> uvs = hasUV ? new System.Collections.Generic.List<Vector2>((totalOriginalTris + capTriCount) * 3) : null;
+            System.Collections.Generic.List<Vector3> normals = hasNormal ? new System.Collections.Generic.List<Vector3>((totalOriginalTris + capTriCount) * 3) : null;
+            System.Collections.Generic.List<Vector4> tangents = hasTangent ? new System.Collections.Generic.List<Vector4>((totalOriginalTris + capTriCount) * 3) : null;
 
             // One index list per output submesh (preserve originals, plus room for cap index)
             int outSubmeshCount = Mathf.Max(originalSubmeshCount, crossIndex + 1);
-            var submeshIndices = new List<int>[outSubmeshCount];
+            var submeshIndices = new System.Collections.Generic.List<int>[outSubmeshCount];
             for (int s = 0; s < outSubmeshCount; s++)
-                submeshIndices[s] = new List<int>(1024);
+                submeshIndices[s] = new System.Collections.Generic.List<int>(1024);
 
             // 1) Add original triangles into their original submesh slot
             for (int s = 0; s < originalSubmeshCount; s++) {
@@ -745,9 +745,14 @@ namespace EzySlice
                         tangents.Add(tri.tangentA); tangents.Add(tri.tangentB); tangents.Add(tri.tangentC);
                     }
 
-                    // Keep triangle winding consistent with other halves:
-                    if (isUpper) { dst.Add(i0); dst.Add(i1); dst.Add(i2); }
-                    else         { dst.Add(i0); dst.Add(i2); dst.Add(i1); } // reverse for opposite side
+                    // Winding so the visible face points outward:
+                    // - UPPER: reverse order
+                    // - LOWER: keep order
+                    if (isUpper) {
+                        dst.Add(i0); dst.Add(i2); dst.Add(i1);
+                    } else {
+                        dst.Add(i0); dst.Add(i1); dst.Add(i2);
+                    }
                 }
             }
 
@@ -767,7 +772,7 @@ namespace EzySlice
                 newMesh.SetTriangles(submeshIndices[s], s, false);
 
             newMesh.RecalculateBounds();
-            // (Optional) leave normals/tangents as provided; they’re already set explicitly.
+            // (Normals/Tangents were set explicitly — no need to recalc)
 
             Debug.Log($"[CreateHull {(isUpper ? "Upper" : "Lower")}] Finalized. Verts={newMesh.vertexCount}, Submeshes={newMesh.subMeshCount}, CapInSubmesh={crossIndex}");
             return newMesh;
