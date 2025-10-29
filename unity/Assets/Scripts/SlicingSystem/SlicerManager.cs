@@ -1,19 +1,19 @@
 using UnityEngine;
 using System.Collections;
-using EzySlice;
+using EzySlice; // Make sure this namespace is correct for your modified EzySlice
 using UnityEngine.InputSystem;
 using Debug = UnityEngine.Debug;
 using UnityMeshSimplifier;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using System.Linq; // <-- FIX: Added for .FirstOrDefault() and .ToArray()
+using System.Linq;
 
 public class SlicerManager : MonoBehaviour
 {
     [Header("Slicing Settings")]
     public GameObject CTComponentsPrefab;
-    public GameObject ParentObject;
-    public Material capMaterial; // <-- FIX: Add your cap material here in the Inspector
+    public GameObject ParentObject; // Optional parent for newly sliced objects
+    public Material capMaterial; // <-- Assign your desired cap material here in the Inspector
 
     [Header("Input Settings")]
     public InputActionReference PCSliceObjAction;
@@ -29,18 +29,18 @@ public class SlicerManager : MonoBehaviour
     public SlicerHistory slicerHistory;
 
     [Header("Managers")]
-    public CTObjectManager ctObjectManager;
-    public OpacityUIManager opacityUIManager;
+    public CTObjectManager ctObjectManager; // Assuming this helps manage CT objects
+    public OpacityUIManager opacityUIManager; // Assuming this handles UI rows
 
     private GameObject markerInstance;
     private Vector3? firstClickPos = null;
-    private GameObject firstClickedObject = null;
+    private GameObject firstClickedObject = null; // Stores the object with the MESH to slice
 
     void OnEnable()
     {
         PCSliceObjAction?.action?.Enable();
         XRSliceObjAction?.action?.Enable();
-        ToastNotificationController.Instance?.ShowToast("Slice mode active. Drag gizmo to move plane.", 3f);
+        ToastNotificationController.Instance?.ShowToast("Slice mode active. Click twice on an object to slice.", 3f);
     }
 
     void OnDisable()
@@ -51,16 +51,18 @@ public class SlicerManager : MonoBehaviour
 
     void Update()
     {
+        // Handle PC slicing input
         if (PCSliceObjAction != null && PCSliceObjAction.action.WasPressedThisFrame())
         {
             Vector2 screenPos = (Mouse.current != null && Mouse.current.position.IsActuated())
                 ? Mouse.current.position.ReadValue()
-                : new Vector2(Screen.width / 2f, Screen.height / 2f);
+                : new Vector2(Screen.width / 2f, Screen.height / 2f); // Default to center if no mouse
 
             Ray ray = Camera.main.ScreenPointToRay(screenPos);
             CheckSlice(ray);
         }
 
+        // Handle XR slicing input
         if (XRSliceObjAction != null && XRSliceObjAction.action.WasPressedThisFrame() && rightController != null)
         {
             Ray ray = new Ray(rightController.transform.position, rightController.transform.forward);
@@ -68,45 +70,50 @@ public class SlicerManager : MonoBehaviour
         }
     }
 
+    // Performs raycast and initiates slicing if applicable
     private void CheckSlice(Ray ray, float distance = 100f)
     {
         if (!Physics.Raycast(ray, out RaycastHit hit, distance)) return;
 
+        // Check if the hit object (the one with the collider) is sliceable
         if (hit.collider.CompareTag("Sliceable") && CanSlice(hit.collider.gameObject))
         {
             HandleSliceClick(hit.point, hit.collider.gameObject);
         }
     }
 
-    private bool CanSlice(GameObject target)
+    // Custom logic to determine if an object can be sliced (e.g., check animation state)
+    private bool CanSlice(GameObject target) // Target here is the object with the collider
     {
-        var heartbeat = target.GetComponentInParent<HeartBeatPart>();
-        if (heartbeat == null) return true;
-
-        if (HeartBeatController.Instance != null && HeartBeatController.Instance.animationsEnabled)
+        var heartbeat = target.GetComponentInParent<HeartBeatPart>(); // Example check
+        if (heartbeat != null && HeartBeatController.Instance != null && HeartBeatController.Instance.animationsEnabled)
         {
-            Debug.LogWarning($"⛔ Slice blocked — '{heartbeat.gameObject.name}' is currently animated.");
+            Debug.LogWarning($"⛔ Slice blocked — '{target.name}' is currently animated.");
             return false;
         }
         return true;
     }
 
-    void HandleSliceClick(Vector3 hitPoint, GameObject hitObject)
+    // Handles the two-click slicing logic
+    void HandleSliceClick(Vector3 hitPoint, GameObject hitObjectWithCollider)
     {
-        MeshFilter mf = hitObject.GetComponentInChildren<MeshFilter>();
-        if (mf == null)
+        // IMPORTANT: Find the child object that actually contains the MeshFilter
+        MeshFilter mf = hitObjectWithCollider.GetComponentInChildren<MeshFilter>();
+        if (mf == null || mf.sharedMesh == null)
         {
-            Debug.LogWarning($"{hitObject.name} has no MeshFilter, cannot slice.");
+            Debug.LogWarning($"{hitObjectWithCollider.name} or its children have no valid MeshFilter/Mesh, cannot slice.");
             return;
         }
+        GameObject objectToSlice = mf.gameObject; // This is the object we actually pass to EzySlice
 
-        if (firstClickPos == null)
+        if (firstClickPos == null) // This is the first click
         {
             if (markerInstance == null) PlaceMarker(hitPoint);
             firstClickPos = hitPoint;
-            firstClickedObject = hitObject;
+            firstClickedObject = objectToSlice; // Store the object with the MESH
+            Debug.Log($"First slice point set on {objectToSlice.name} at {hitPoint}");
         }
-        else
+        else // This is the second click
         {
             if (markerInstance != null)
             {
@@ -114,417 +121,324 @@ public class SlicerManager : MonoBehaviour
                 markerInstance = null;
             }
             Vector3 secondClickPos = hitPoint;
-            if (firstClickedObject != null)
+
+            // Verify the second click hit the same logical object (check its mesh object)
+            MeshFilter mf2 = hitObjectWithCollider.GetComponentInChildren<MeshFilter>();
+            GameObject objectHitOnSecondClick = (mf2 != null) ? mf2.gameObject : null;
+
+            if (firstClickedObject != null && firstClickedObject == objectHitOnSecondClick)
             {
-                PerformSlice(firstClickPos.Value, secondClickPos, firstClickedObject);
+                Debug.Log($"Second slice point set on {objectHitOnSecondClick.name} at {secondClickPos}. Performing slice.");
+                PerformSlice(firstClickPos.Value, secondClickPos, firstClickedObject); // Pass the MESH object
+            }
+            else if (firstClickedObject != null)
+            {
+                Debug.LogWarning($"Second slice click hit {objectHitOnSecondClick?.name}, but first hit {firstClickedObject.name}. Resetting slice.");
+            }
+            else {
+                 Debug.LogWarning($"Second slice click occurred, but first clicked object was lost. Resetting slice.");
             }
 
+
+            // Always reset after the second click attempt
             firstClickPos = null;
             firstClickedObject = null;
         }
     }
 
-    void PerformSlice(Vector3 pointA, Vector3 pointB, GameObject target)
+    // Performs the actual slicing using the modified EzySlice
+    void PerformSlice(Vector3 pointA, Vector3 pointB, GameObject targetObjectWithMesh)
     {
-        Vector3 cutLine = (pointB - pointA).normalized;
+        // Define the cutting plane in world space
+        Vector3 cutLineDirection = (pointB - pointA).normalized;
         var cam = CameraProxy.Instance != null ? CameraProxy.Instance.GetCamera() : Camera.main;
-        if (cam == null) { Debug.LogWarning("No camera found for slicing."); return; }
-        Vector3 screenForward = cam.transform.forward;
+        if (cam == null) { Debug.LogError("SlicerManager: No camera found for determining slice plane normal."); return; }
+        Vector3 cameraForward = cam.transform.forward;
+        Vector3 planeNormal = Vector3.Cross(cutLineDirection, cameraForward).normalized;
+        Vector3 planePoint = pointA; // A point on the plane in world space
 
-        Vector3 planeNormal = Vector3.Cross(cutLine, screenForward).normalized;
-        Vector3 planePoint = pointA;
-
-        var plane = new EzySlice.Plane();
-        plane.Compute(planePoint, planeNormal);
-
-        SliceObject(target, plane, planePoint);
-    }
-
-    void SliceObject(GameObject target, EzySlice.Plane worldPlane, Vector3 worldPoint)
-    {
-        if (target == null) return;
-        
-        // --- FIX: Get original materials BEFORE slicing ---
-        var originalRenderer = target.GetComponentInChildren<Renderer>();
-        var originalMaterials = (originalRenderer != null) ? originalRenderer.sharedMaterials : new Material[0];
-        var mainMaterial = (originalMaterials.Length > 0) ? originalMaterials[0] : null;
-
-
-        MeshFilter mf = target.GetComponentInChildren<MeshFilter>();
-        if (mf == null) return;
-
-        GameObject mfObj = mf.gameObject;
-
-        Vector3 localPoint = mfObj.transform.InverseTransformPoint(worldPoint);
-        Vector3 localNormal = mfObj.transform.InverseTransformDirection(worldPlane.normal).normalized;
-
-        var localPlane = new EzySlice.Plane();
-        localPlane.Compute(localPoint, localNormal);
-
-        Debug.Log($"Slice: start on '{target.name}' n={localNormal} p={localPoint}");
-        SlicedHull hull = mfObj.Slice(localPlane);
-        if (hull == null) { Debug.LogWarning("Slice: hull is null"); return; }
-
-        GameObject wrappedTop = null;
-        GameObject wrappedBottom = null;
-
-        // --- TOP ---
-        GameObject top = hull.CreateUpperHull(mfObj);
-        if (top != null)
-        {
-            CopyTransform(mf.transform, top.transform);
-            top.name = target.name + "_Top";
-
-            var topMFTemp = top.GetComponentInChildren<MeshFilter>();
-            Mesh topMesh = topMFTemp != null ? Instantiate(topMFTemp.sharedMesh) : null;
-
-            if (topMesh != null)
-            {
-                DropLastSubmeshIfAny(topMesh); // Remove EzySlice's simple cap
-
-                var M_top = topMFTemp.transform.worldToLocalMatrix * mfObj.transform.localToWorldMatrix;
-                Vector3 planePointLocalTop = M_top.MultiplyPoint3x4(localPoint);
-                Vector3 planeNormalLocalTop = M_top.MultiplyVector(localNormal).normalized;
-
-                StripTrianglesOnPlane(topMesh, planePointLocalTop, planeNormalLocalTop, 1e-5f);
-                DropLastSubmeshIfAny(topMesh); // Clean again just in case
-
-                bool capped = HoleAwareCapper.AddCapFromPlaneSection(
-                    topMesh, planePointLocalTop, planeNormalLocalTop,
-                    capMaterial, // <-- FIX: Pass the cap material
-                    flipNormal: false, weldEps: 2e-4f, tolOnPlane: 2e-4f, minLoopArea: 1e-5f,
-                    label: "Top");
-                if (!capped) Debug.LogWarning("Top: cap returned false");
-            }
-
-            Destroy(top);
-
-            if (topMesh != null)
-            {
-                // --- FIX: Spawn and apply MULTIPLE materials ---
-                wrappedTop = ctObjectManager.SpawnCTObjectChild(top.name, topMesh, target, mainMaterial);
-                ApplyMaterials(wrappedTop, mainMaterial, capMaterial);
-                // ---------------------------------------------
-                
-                StartCoroutine(AssignConvexColliderSafely(wrappedTop, 0.001f));
-            }
-        }
-        else
-        {
-            Debug.LogWarning("Top: CreateUpperHull returned null");
-        }
-
-        // --- BOTTOM ---
-        GameObject bottom = hull.CreateLowerHull(mfObj);
-        if (bottom != null)
-        {
-            CopyTransform(mf.transform, bottom.transform);
-            bottom.name = target.name + "_Bottom";
-
-            var bottomMFTemp = bottom.GetComponentInChildren<MeshFilter>();
-            Mesh bottomMesh = bottomMFTemp != null ? Instantiate(bottomMFTemp.sharedMesh) : null;
-
-            if (bottomMesh != null)
-            {
-                DropLastSubmeshIfAny(bottomMesh); // Remove EzySlice's simple cap
-
-                var M_bot = bottomMFTemp.transform.worldToLocalMatrix * mfObj.transform.localToWorldMatrix;
-                Vector3 planePointLocalBot = M_bot.MultiplyPoint3x4(localPoint);
-                Vector3 planeNormalLocalBot = M_bot.MultiplyVector(localNormal).normalized;
-
-                StripTrianglesOnPlane(bottomMesh, planePointLocalBot, planeNormalLocalBot, 1e-5f);
-                DropLastSubmeshIfAny(bottomMesh); // Clean again
-
-                bool capped = HoleAwareCapper.AddCapFromPlaneSection(
-                    bottomMesh, planePointLocalBot, planeNormalLocalBot,
-                    capMaterial, // <-- FIX: Pass the cap material
-                    flipNormal: true, weldEps: 2e-4f, tolOnPlane: 2e-4f, minLoopArea: 1e-5f,
-                    label: "Bottom");
-                if (!capped) Debug.LogWarning("Bottom: cap returned false");
-            }
-
-            Destroy(bottom);
-
-            if (bottomMesh != null)
-            {
-                // --- FIX: Spawn and apply MULTIPLE materials ---
-                wrappedBottom = ctObjectManager.SpawnCTObjectChild(bottom.name, bottomMesh, target, mainMaterial);
-                ApplyMaterials(wrappedBottom, mainMaterial, capMaterial);
-                // ---------------------------------------------
-                
-                StartCoroutine(AssignConvexColliderSafely(wrappedBottom, 0.001f));
-            }
-        }
-        else
-        {
-            Debug.LogWarning("Bottom: CreateLowerHull returned null");
-        }
-
-        slicerHistory.AddRecord(target, wrappedTop, wrappedBottom);
-
-        var row = target.GetComponent<CTRowHolder>();
-        if (row != null && opacityUIManager != null && row.isOriginalObject == false)
-        {
-            opacityUIManager.DeleteSubRow(target.transform, row.uiSubMenu.transform);
-        }
-
-        target.SetActive(false);
-    }
-
-    // --- FIX: New helper function to apply materials ---
-    void ApplyMaterials(GameObject go, Material originalMaterial, Material capMaterial)
-    {
-        if (go == null) return;
-        var rend = go.GetComponentInChildren<Renderer>();
-        if (rend == null) return;
-        
-        // We know HoleAwareCapper creates 2 submeshes:
-        // 0 = original geometry
-        // 1 = cap geometry
-        
-        var mats = new Material[2];
-        
-        // Find a fallback material if original is null
-        if (originalMaterial != null)
-        {
-            mats[0] = originalMaterial;
-        }
-        else
-        {
-            #if USING_URP
-            mats[0] = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            #else
-            mats[0] = new Material(Shader.Find("Standard"));
-            #endif
-        }
-        
-        // Use specified cap material, or a fallback if it's null
-        if (capMaterial != null)
-        {
-            mats[1] = capMaterial;
-        }
-        else
-        {
-            Debug.LogWarning("Cap Material is not set in SlicerManager. Using fallback.");
-            #if USING_URP
-            mats[1] = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-            #else
-            mats[1] = new Material(Shader.Find("Standard"));
-            #endif
-            mats[1].color = Color.magenta; // Default to magenta if not set
-        }
-
-        rend.materials = mats;
-    }
-
-
-    static void EnsureRenderableMaterial(GameObject go)
-    {
-        // This function is less important now but keep it for safety
-        if (go == null) return;
-        var rend = go.GetComponentInChildren<Renderer>();
-        if (rend == null) return;
-
-        var mats = rend.sharedMaterials;
-        if (mats == null || mats.Length == 0)
-        {
-             ApplyFallbackMaterial(rend);
-             return;
-        }
-        
-        bool needsFix = false;
-        foreach (var m in mats)
-        {
-            if (m == null || m.shader == null || m.shader.name.Contains("Hidden"))
-            {
-                needsFix = true;
-                break;
-            }
-        }
-        
-        if (needsFix)
-        {
-            // Re-apply materials, which handles nulls
-            Debug.LogWarning($"Found bad material on {go.name}, attempting to fix.");
-            var slicerMan = FindObjectOfType<SlicerManager>(); // Bit of a hack
-            if (slicerMan != null)
-            {
-                slicerMan.ApplyMaterials(go, rend.sharedMaterials.FirstOrDefault(), slicerMan.capMaterial);
-            }
-            else
-            {
-                ApplyFallbackMaterial(rend);
-            }
-        }
-    }
-
-    static void ApplyFallbackMaterial(Renderer rend)
-    {
-        #if USING_URP
-        var fallback = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-        #else
-        var fallback = new Material(Shader.Find("Standard"));
-        #endif
-        rend.sharedMaterials = new Material[] { fallback, fallback };
-    }
-    
-    // --- (Rest of SlicerManager is unchanged) ---
-
-    static void DropLastSubmeshIfAny(Mesh mesh)
-    {
-        if (mesh == null) return;
-        int sc = mesh.subMeshCount;
-        if (sc <= 1) return;
-
-        var allTris = new List<int>();
-        for (int s = 0; s < sc - 1; s++)
-        {
-            var tris = new List<int>();
-            mesh.GetTriangles(tris, s);
-            if (tris.Count > 0) allTris.AddRange(tris);
-        }
-        
-        if (allTris.Count == 0 && sc > 1)
-        {
-            // Edge case: all geometry was in the last submesh.
-            // Keep submesh 0's triangles (which is empty)
-            mesh.subMeshCount = 1;
-            mesh.SetTriangles(new int[0], 0);
+        // Get the original parent/wrapper object (which holds collider, scripts, etc.)
+        GameObject originalWrapper = targetObjectWithMesh.transform.parent?.gameObject;
+        if(originalWrapper == null) {
+            Debug.LogError($"Cannot slice {targetObjectWithMesh.name}: It has no parent object to act as the wrapper.");
             return;
         }
 
-        mesh.subMeshCount = 1;
-        mesh.SetTriangles(allTris, 0);
-    }
 
-    static void StripTrianglesOnPlane(Mesh mesh, Vector3 planePointLocal, Vector3 planeNormalLocal, float tol = 1e-5f)
-    {
-        if (mesh == null) return;
-        planeNormalLocal = planeNormalLocal.normalized;
+        Debug.Log($"Attempting slice on {targetObjectWithMesh.name} (parent: {originalWrapper.name})");
 
-        var verts = mesh.vertices;
-        if (verts == null || verts.Length == 0) return;
+        // --- Call the modified EzySlice using the extension method ---
+        // SliceInstantiate takes world space plane point and normal.
+        // It returns NEW GameObjects containing the sliced meshes.
+        GameObject[] slicedResultObjects = targetObjectWithMesh.SliceInstantiate(planePoint, planeNormal, capMaterial);
 
-        var keep = new List<int>();
-        int removed = 0;
-        
-        for (int s = 0; s < mesh.subMeshCount; s++)
+        if (slicedResultObjects != null && slicedResultObjects.Length > 0)
         {
-            var tris = new List<int>();
-            mesh.GetTriangles(tris, s);
-            if (tris.Count == 0) continue;
-            
-            var subKeep = new List<int>(tris.Count);
-            for (int t = 0; t < tris.Count; t += 3)
+            Debug.Log($"Slice successful. Generated {slicedResultObjects.Length} mesh pieces.");
+            GameObject upperHullWrapper = null;
+            GameObject lowerHullWrapper = null;
+
+            // Process each new mesh object created by EzySlice
+            foreach (var newMeshObject in slicedResultObjects)
             {
-                int i0 = tris[t], i1 = tris[t + 1], i2 = tris[t + 2];
-                // Check for invalid indices
-                if (i0 >= verts.Length || i1 >= verts.Length || i2 >= verts.Length)
-                {
-                    removed++;
-                    continue;
-                }
-                Vector3 p0 = verts[i0], p1 = verts[i1], p2 = verts[i2];
-
-                float d0 = Vector3.Dot(p0 - planePointLocal, planeNormalLocal);
-                float d1 = Vector3.Dot(p1 - planePointLocal, planeNormalLocal);
-                float d2 = Vector3.Dot(p2 - planePointLocal, planeNormalLocal);
-
-                bool coplanar = Mathf.Abs(d0) <= tol && Mathf.Abs(d1) <= tol && Mathf.Abs(d2) <= tol;
-                if (!coplanar) { subKeep.Add(i0); subKeep.Add(i1); subKeep.Add(i2); }
-                else removed++;
+                 if (newMeshObject.name.Contains("Upper_Hull"))
+                 {
+                     // Create a new wrapper and configure it
+                     upperHullWrapper = SetupSlicedObject(newMeshObject, originalWrapper, "_Top");
+                 }
+                 else if (newMeshObject.name.Contains("Lower_Hull"))
+                 {
+                     lowerHullWrapper = SetupSlicedObject(newMeshObject, originalWrapper, "_Bottom");
+                 }
+                 else // Fallback if naming is unexpected
+                 {
+                     Debug.LogWarning($"Unexpected sliced object name: {newMeshObject.name}. Applying default setup.");
+                     GameObject wrapper = SetupSlicedObject(newMeshObject, originalWrapper, "_Slice");
+                     // Rough guess based on position relative to the plane
+                     if (Vector3.Dot(wrapper.transform.position - planePoint, planeNormal) > 0) upperHullWrapper = wrapper;
+                     else lowerHullWrapper = wrapper;
+                 }
             }
-            // Temporarily store tris to re-add them later
-            keep.AddRange(subKeep);
+
+            // Record the slice in history (using the wrappers)
+            slicerHistory?.AddRecord(originalWrapper, upperHullWrapper, lowerHullWrapper);
+
+            // Update UI if necessary (referencing the original wrapper's UI row)
+            var originalRow = originalWrapper.GetComponent<CTRowHolder>();
+            if (originalRow != null && opacityUIManager != null && !originalRow.isOriginalObject)
+            {
+                opacityUIManager.DeleteSubRow(originalWrapper.transform, originalRow.uiSubMenu.transform);
+            }
+
+            // Deactivate the original wrapper object
+            originalWrapper.SetActive(false);
+            Debug.Log($"Deactivated original object: {originalWrapper.name}");
         }
-
-
-        if (removed > 0)
+        else
         {
-            mesh.subMeshCount = 1; // Collapse to one submesh after stripping
-            mesh.SetTriangles(keep.ToArray(), 0);
-            mesh.RecalculateBounds();
-            Debug.Log($"StripTrianglesOnPlane: removed={removed}, kept={keep.Count/3}");
+            // This log now correctly indicates that EzySlice itself failed or found no intersection
+            Debug.LogWarning($"Slice on {targetObjectWithMesh.name} (parent: {originalWrapper.name}) did not result in any pieces. The plane might not intersect the mesh, or EzySlice failed.");
         }
     }
 
-    void CopyTransform(Transform source, Transform target)
+    // Configures a new wrapper GameObject for a sliced mesh piece
+    GameObject SetupSlicedObject(GameObject slicedMeshObject, GameObject originalWrapper, string nameSuffix)
     {
-        if (source == null || target == null) return;
-        target.position = source.position;
-        target.rotation = source.rotation;
-        target.localScale = source.lossyScale;
+        if (slicedMeshObject == null || originalWrapper == null)
+        {
+            Debug.LogError("SetupSlicedObject received null input.");
+            return null;
+        }
+
+        // 1. Create the new wrapper GameObject
+        GameObject newWrapper = new GameObject(originalWrapper.name + nameSuffix + "_Wrapper");
+
+        // 2. Match the wrapper's world transform to the original wrapper's transform
+        newWrapper.transform.SetPositionAndRotation(originalWrapper.transform.position, originalWrapper.transform.rotation);
+        newWrapper.transform.localScale = originalWrapper.transform.lossyScale; // Use lossyScale for robustness
+        newWrapper.tag = originalWrapper.tag; // Copy the tag (e.g., "Sliceable")
+
+        // 3. Parent the mesh object (from EzySlice) under the new wrapper
+        slicedMeshObject.transform.SetParent(newWrapper.transform, true); // Keep its current world position temporarily
+
+        // 4. Reset the mesh object's LOCAL transform relative to the new wrapper
+        slicedMeshObject.transform.localPosition = Vector3.zero;
+        slicedMeshObject.transform.localRotation = Quaternion.identity;
+        slicedMeshObject.transform.localScale = Vector3.one;
+        slicedMeshObject.name = originalWrapper.name + nameSuffix; // Give the mesh object a clear name
+
+        // 5. Copy necessary components from the original wrapper to the new wrapper
+        // Add components that define the object's behavior and identity
+        var originalRow = originalWrapper.GetComponent<CTRowHolder>();
+        if (originalRow != null)
+        {
+            var newRow = newWrapper.AddComponent<CTRowHolder>();
+            newRow.isOriginalObject = false; // Mark as derived from a slice
+            // TODO: Copy any other relevant properties from originalRow if needed
+            // e.g., newRow.uiPrefab = originalRow.uiPrefab;
+        }
+        // Example: Copy Rigidbody settings if physics is involved (adjust as needed)
+        var originalRb = originalWrapper.GetComponent<Rigidbody>();
+        if (originalRb != null && newWrapper.GetComponent<Rigidbody>() == null) {
+            var newRb = newWrapper.AddComponent<Rigidbody>();
+            newRb.isKinematic = originalRb.isKinematic;
+            newRb.useGravity = originalRb.useGravity;
+            newRb.mass = originalRb.mass / 2f; // Example: Split mass
+            // Copy other relevant Rigidbody properties
+        }
+
+
+        // 6. Set the new wrapper's parent in the scene hierarchy
+        if (ParentObject != null)
+        {
+            newWrapper.transform.SetParent(ParentObject.transform, true);
+        } else {
+             // Default to the same parent as the original wrapper
+             newWrapper.transform.SetParent(originalWrapper.transform.parent, true);
+        }
+
+        // 7. Initiate asynchronous collider generation on the new wrapper
+        StartCoroutine(AssignConvexColliderSafely(newWrapper, slicedMeshObject, 0.001f));
+
+        Debug.Log($"Setup complete for {newWrapper.name}");
+        return newWrapper; // Return the configured wrapper GameObject
     }
 
-    IEnumerator AssignConvexColliderSafely(GameObject wrapper, float quality)
+
+    // Generates a simplified convex collider for the wrapper, excluding the cap mesh
+    IEnumerator AssignConvexColliderSafely(GameObject wrapper, GameObject meshObject, float quality)
     {
-        if (wrapper == null) yield break;
+        if (wrapper == null || meshObject == null) yield break;
+        var mf = meshObject.GetComponent<MeshFilter>(); // Get mesh from the child object
+        if (mf == null || mf.sharedMesh == null)
+        {
+            Debug.LogError($"[{wrapper.name}] Cannot generate collider: MeshFilter or sharedMesh is missing on {meshObject.name}.");
+            yield break;
+        }
 
-        MeshFilter mf = wrapper.GetComponentInChildren<MeshFilter>();
-        if (mf == null || mf.sharedMesh == null) yield break;
+        // Create a temporary mesh using only non-cap geometry for the collider
+        Mesh colliderMesh = new Mesh();
+        var verts = mf.sharedMesh.vertices;
+        var allNonCapTris = new List<int>();
+        int subMeshCount = mf.sharedMesh.subMeshCount;
+        int capSubmeshIndex = subMeshCount - 1; // Assume cap is the last submesh
 
-        Mesh meshCopy = Instantiate(mf.sharedMesh);
-        yield return null;
+        if (subMeshCount <= 0)
+        {
+             Debug.LogError($"[{wrapper.name}] Cannot generate collider: Mesh has no submeshes.");
+             yield break;
+        }
 
-        Mesh simplifiedMesh = meshCopy;
+        // Collect triangles from all submeshes *except* the last one
+        for (int s = 0; s < capSubmeshIndex; s++)
+        {
+            // Check if submesh index is valid before getting triangles
+             if (s < subMeshCount) {
+                 mf.sharedMesh.GetTriangles(allNonCapTris, s);
+             }
+        }
 
+        // Handle cases where there might be only one submesh (potentially the cap itself)
+        // or where non-cap submeshes were empty
+        if (allNonCapTris.Count == 0 && subMeshCount > 0)
+        {
+            // If only one submesh exists, use it (might be cap or just uncapped geometry)
+            if (subMeshCount == 1) {
+                 Debug.LogWarning($"[{wrapper.name}] Mesh has only one submesh. Using it for collider (might include cap).");
+                 mf.sharedMesh.GetTriangles(allNonCapTris, 0);
+            }
+             else {
+                 Debug.LogWarning($"[{wrapper.name}] No non-cap triangles found for collider. Using submesh 0 as fallback.");
+                 mf.sharedMesh.GetTriangles(allNonCapTris, 0); // Try submesh 0 as a last resort
+             }
+        }
+
+        if (allNonCapTris.Count == 0)
+        {
+            Debug.LogError($"[{wrapper.name}] CRITICAL: No triangles found for collider mesh generation!");
+            yield break; // Cannot proceed without triangles
+        }
+
+        // Set vertices and the collected non-cap triangles
+        try {
+            colliderMesh.SetVertices(verts); // Use all vertices from the original mesh part
+            colliderMesh.SetTriangles(allNonCapTris, 0); // Put all triangles into submesh 0 for the collider mesh
+            colliderMesh.RecalculateBounds();
+        } catch (System.Exception e) {
+            Debug.LogError($"[{wrapper.name}] Error setting collider mesh data: {e.Message}");
+            Destroy(colliderMesh);
+            yield break;
+        }
+
+
+        // --- Mesh Simplification ---
+        Mesh meshCopy = Instantiate(colliderMesh);
+        Destroy(colliderMesh); // Clean up intermediate mesh
+        yield return null; // Wait a frame
+
+        Mesh simplifiedMesh = meshCopy; // Start with the non-simplified version
         MeshSimplifier simplifier = null;
-        try { simplifier = new MeshSimplifier(); simplifier.Initialize(meshCopy); }
-        catch (System.Exception e) { Debug.LogWarning($"MeshSimplifier initialization failed: {e.Message}"); }
+        try {
+            simplifier = new MeshSimplifier();
+            simplifier.Initialize(meshCopy);
+        }
+        catch (System.Exception e) {
+            Debug.LogWarning($"[{wrapper.name}] MeshSimplifier initialization failed: {e.Message}. Using unsimplified mesh for collider.");
+            simplifiedMesh = meshCopy; // Keep unsimplified mesh
+            simplifier = null;
+        }
 
-        yield return null;
+        yield return null; // Wait a frame
 
         Task<MeshSimplifier> simplifyTask = null;
         if (simplifier != null)
         {
             try { simplifyTask = MeshSimplificationHelper.SimplifyMeshAsync(simplifier, quality); }
-            catch (System.Exception e) { Debug.LogWarning($"Failed to start mesh simplification task: {e.Message}"); }
+            catch (System.Exception e) { Debug.LogWarning($"[{wrapper.name}] Failed to start mesh simplification task: {e.Message}"); simplifyTask = null; }
         }
 
         if (simplifyTask != null)
         {
-            while (!simplifyTask.IsCompleted) yield return null;
-        }
+            while (!simplifyTask.IsCompleted) yield return null; // Async wait
 
-        try
-        {
-            if (simplifyTask != null && simplifyTask.IsCompletedSuccessfully)
+            try
             {
-                MeshSimplifier simplifiedResult = simplifyTask.Result;
-                if (simplifiedResult != null)
+                if (simplifyTask.IsCompletedSuccessfully && simplifyTask.Result != null)
                 {
-                    simplifiedMesh = simplifiedResult.ToMesh();
+                    simplifiedMesh = simplifyTask.Result.ToMesh(); // Use simplified mesh
                     simplifiedMesh.RecalculateBounds();
-                    simplifiedMesh.RecalculateNormals();
+                    Debug.Log($"[{wrapper.name}] Successfully simplified collider mesh.");
+                } else if (simplifyTask.IsFaulted) {
+                     Debug.LogWarning($"[{wrapper.name}] Mesh simplification task failed: {simplifyTask.Exception}. Using unsimplified mesh.");
+                     simplifiedMesh = meshCopy; // Fallback to unsimplified
                 }
             }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning($"[{wrapper.name}] Mesh simplification result retrieval failed: {e.Message}. Using unsimplified mesh.");
+                simplifiedMesh = meshCopy; // Fallback
+            }
         }
-        catch (System.Exception e)
-        {
-            Debug.LogWarning($"Mesh simplification failed during result retrieval: {e.Message}");
+        else {
+             // If simplification didn't even start, ensure we still have the unsimplified copy
+             simplifiedMesh = meshCopy;
         }
+         // Safety check: ensure simplifiedMesh is not null
+         if (simplifiedMesh == null) {
+             Debug.LogError($"[{wrapper.name}] Collider mesh became null after simplification attempt!");
+             if (meshCopy != null) simplifiedMesh = meshCopy; // Try to recover unsimplified
+             else yield break; // Cannot proceed
+         }
 
+        // --- Add MeshCollider to the WRAPPER object ---
         MeshCollider mc = wrapper.GetComponent<MeshCollider>();
         if (mc == null) mc = wrapper.AddComponent<MeshCollider>();
 
-        mc.sharedMesh = null;
-        mc.convex = true;
-        mc.sharedMesh = simplifiedMesh;
+        mc.sharedMesh = null; // Clear first
+        mc.convex = true;   // Make it convex
+        mc.sharedMesh = simplifiedMesh; // Assign the (potentially simplified) non-cap mesh
 
-        yield return null;
+        // Optional: Add Rigidbody if needed for physics interactions
+        // Rigidbody rb = wrapper.GetComponent<Rigidbody>();
+        // if (rb == null) rb = wrapper.AddComponent<Rigidbody>();
+        // rb.isKinematic = true; // Or configure as needed
 
+        yield return null; // Wait a frame for physics to potentially update
+
+        // --- Add Grab Component to the WRAPPER object ---
         MaintainGrabOffset grab = wrapper.GetComponent<MaintainGrabOffset>();
         if (grab == null) grab = wrapper.AddComponent<MaintainGrabOffset>();
-        grab.RecomputeAttachFromCollider();
+        grab.RecomputeAttachFromCollider(); // Initialize grab points based on the new collider
+
+         Debug.Log($"[{wrapper.name}] Convex collider and grab offset assigned.");
     }
 
+
+    // Places a temporary marker at the click position
     void PlaceMarker(Vector3 position)
     {
-        if (markerPrefab != null)
-        {
-            markerInstance = Instantiate(markerPrefab, position, Quaternion.identity);
-        }
-        else
+        // Simple sphere marker if no prefab is assigned
+        if (markerPrefab == null)
         {
             markerInstance = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             markerInstance.transform.position = position;
@@ -533,12 +447,20 @@ public class SlicerManager : MonoBehaviour
             Renderer r = markerInstance.GetComponent<Renderer>();
             if (r != null)
             {
-                r.material = new Material(Shader.Find("Standard"));
+                // Use a simple unlit material to avoid lighting issues
+                r.material = new Material(Shader.Find("Unlit/Color"));
+                if(r.material == null) r.material = new Material(Shader.Find("Standard")); // Fallback
                 r.material.color = markerColor;
             }
 
-            Destroy(markerInstance.GetComponent<Collider>());
+            // Remove collider so it doesn't interfere with subsequent raycasts
+            Collider col = markerInstance.GetComponent<Collider>();
+            if (col != null) Destroy(col);
         }
-        markerInstance.name = "SliceMarker";
+        else // Use the provided prefab
+        {
+            markerInstance = Instantiate(markerPrefab, position, Quaternion.identity);
+        }
+        markerInstance.name = "SliceMarker_Instance";
     }
 }
