@@ -7,33 +7,14 @@ public class CTObjectManager : MonoBehaviour
 
     [Header("Prefabs")]
     public GameObject ctObjectBasePrefab;
+
+    [Header("Managers")]
     public OpacityUIManager opacityUIManager;
+    public MaterialManager materialManager;
+    public HeartBeatController heartBeatController;
 
     [Header("Parents")]
     public GameObject ctRootParent;
-
-    [Header("Defaults")]
-    public Material defaultMaterial;
-    public HeartBeatController heartBeatController;
-
-    // --- Material Color Coding ---
-    [Header("Material Color Coding")]
-    public Material[] segmentColorMaterials; // Assign your 7 Color 1-7 materials here
-    public Material standardFleshMaterial;   // Assign the 'standardFlesh' material here
-
-    private bool isColorCoded = true; // State tracker: Starts in color mode
-
-    private Color[] segmentColorPalette = new Color[]
-    {
-        new Color(1.0f, 0.4f, 0.0f),  // Bright Orange
-        new Color(0.0f, 0.6f, 1.0f),  // Bright Blue
-        new Color(0.6f, 0.0f, 0.6f),  // Deep Violet/Magenta
-        new Color(0.6f, 1.0f, 0.0f),  // Lime Green
-        new Color(1.0f, 1.0f, 0.0f),  // Bright Yellow
-        new Color(0.0f, 1.0f, 0.75f), // Light Teal
-        new Color(1.0f, 0.0f, 0.66f)  // Deep Pink/Fuschia
-    };
-    private int colorIndex = 0; // Counter to cycle through the palette
 
     // CRITICAL: Dictionaries to store state for restoration
     private Dictionary<Renderer, MaterialPropertyBlock> originalBlocks =
@@ -41,10 +22,7 @@ public class CTObjectManager : MonoBehaviour
     private Dictionary<Renderer, Material> originalBaseMaterials =
         new Dictionary<Renderer, Material>();
 
-    // Track only renderers that we auto-colored (safe for toggling)
-    private HashSet<Renderer> autoColorTargets = new HashSet<Renderer>();
 
-    private List<GameObject> ctObjects = new List<GameObject>();
 
     // 🔹 ID-based tracking
     private int nextID = 0;
@@ -65,21 +43,20 @@ public class CTObjectManager : MonoBehaviour
         // Pre-existing children under ctRootParent get registered and tagged based on texture presence.
         foreach (Transform child in ctRootParent.transform)
         {
-            RegisterCTObject(child.gameObject);
 
             var mr = child.GetComponentInChildren<MeshRenderer>(true);
             if (mr != null)
             {
-                if (mr.sharedMaterial == null && defaultMaterial != null)
+                // If no material assigned, apply based on name
+                if (mr.sharedMaterial == null)
                 {
-                    mr.sharedMaterial = defaultMaterial; // give it something
+                    materialManager.ApplyMaterial(child.gameObject, child.gameObject.name); // give it something
                 }
 
-                // Tag pre-existing objects: textured => locked, otherwise auto-color (but do NOT recolor here)
-                var tag = child.GetComponent<CTVisualTag>() ?? child.gameObject.AddComponent<CTVisualTag>();
-                tag.style = MaterialHasTexture(mr.sharedMaterial)
-                    ? CTVisualTag.VisualStyle.MaterialLocked
-                    : CTVisualTag.VisualStyle.AutoColor;
+                RegisterCTObject(child.gameObject);
+            }
+            else{
+                Debug.LogWarning($"⚠️ No MeshRenderer found in pre-existing child '{child.name}' of ctRootParent.");
             }
         }
     }
@@ -90,7 +67,7 @@ public class CTObjectManager : MonoBehaviour
     public int SpawnCTObject(string name, Mesh mesh, Material mat = null)
     {
         GameObject obj = SpawnCTObjectInternal(name, mesh, ctRootParent, mat, false);
-        return RegisterAndReturnID(obj);
+        return GetIdByObject(obj);
     }
 
     public GameObject SpawnCTObjectChild(string name, Mesh mesh, GameObject parent, Material mat = null)
@@ -116,7 +93,7 @@ public class CTObjectManager : MonoBehaviour
 
         if (parentID == -1)
         {
-            parentID = RegisterAndReturnID(parent);
+            parentID = GetIdByObject(parent);
             Debug.Log($"ℹ️ Auto-registered parent '{parent.name}' with new ID: {parentID}");
         }
 
@@ -124,7 +101,7 @@ public class CTObjectManager : MonoBehaviour
         if (!idToChildren.ContainsKey(parentID))
             idToChildren[parentID] = new List<GameObject>();
         idToChildren[parentID].Add(obj);
-        RegisterAndReturnID(obj);
+        GetIdByObject(obj);
 
         return obj;
     }
@@ -142,7 +119,7 @@ public class CTObjectManager : MonoBehaviour
         if (!idToChildren.ContainsKey(parentID))
             idToChildren[parentID] = new List<GameObject>();
         idToChildren[parentID].Add(obj);
-        RegisterAndReturnID(obj);
+        GetIdByObject(obj);
         return obj;
     }
 
@@ -150,6 +127,7 @@ public class CTObjectManager : MonoBehaviour
     {
         if (parent == null) parent = ctRootParent;
 
+        // instantiate base object
         GameObject obj = Instantiate(
             ctObjectBasePrefab,
             parent.transform.position,
@@ -158,16 +136,9 @@ public class CTObjectManager : MonoBehaviour
         );
         obj.name = name;
 
-        // If child, inherit the parent's visual style; else decide automatically
-        CTVisualTag.VisualStyle? inherit = null;
-        if (isChild)
-        {
-            var pTag = parent.GetComponent<CTVisualTag>();
-            if (pTag != null) inherit = pTag.style;
-        }
 
-        // Apply mesh and material based on rules + tagging
-        ApplyMeshAndMaterial(obj, mesh, mat, inherit);
+        // Apply mesh and material 
+        ApplyMeshAndMaterial(obj, mesh, mat);
 
         if (isChild)
         {
@@ -194,73 +165,15 @@ public class CTObjectManager : MonoBehaviour
         if (!string.IsNullOrEmpty(name))
             obj.name = name;
 
-        var rootTag = obj.GetComponent<CTVisualTag>() ?? obj.AddComponent<CTVisualTag>();
-
-        var renderers = obj.GetComponentsInChildren<MeshRenderer>(true);
-        bool anyAutoColored = false;
-        bool sawAnyRenderer = false;
-
-        foreach (var mr in renderers)
-        {
-            if (mr == null) continue;
-            sawAnyRenderer = true;
-
-            if (mr.sharedMaterial == null)
-            {
-                // No material => auto-color
-                ApplyAutoColorToRenderer(mr);
-                anyAutoColored = true;
-            }
-            else
-            {
-                bool hasTex = MaterialHasTexture(mr.sharedMaterial);
-                if (hasTex)
-                {
-                    // Textured => material-locked; remove any auto-color tracking/overrides
-                    var rend = (Renderer)mr;
-                    rend.SetPropertyBlock(null);
-                    originalBlocks.Remove(rend);
-                    originalBaseMaterials.Remove(rend);
-                    autoColorTargets.Remove(rend);
-                }
-                else
-                {
-                    // Material but no texture => treat as auto-color
-                    ApplyAutoColorToRenderer(mr);
-                    anyAutoColored = true;
-                }
-            }
-        }
-
-        if (!sawAnyRenderer)
-        {
-            // No renderers at all; just mark as AutoColor so future children inherit sane default
-            rootTag.style = CTVisualTag.VisualStyle.AutoColor;
-        }
-        else
-        {
-            rootTag.style = anyAutoColored ? CTVisualTag.VisualStyle.AutoColor
-                                           : CTVisualTag.VisualStyle.MaterialLocked;
-        }
-
         RegisterCTObject(obj);
-        return RegisterAndReturnID(obj);
+        return GetIdByObject(obj);
     }
 
-    // -------------------------------------------------------------------
-    // ✅ REGISTRATION HELPERS
-    // -------------------------------------------------------------------
-    private int RegisterAndReturnID(GameObject obj)
-    {
-        int id = nextID++;
-        idToObject[id] = obj;
-        if (!ctObjects.Contains(obj))
-            ctObjects.Add(obj);
-        return id;
-    }
 
-    private void ApplyMeshAndMaterial(GameObject obj, Mesh mesh, Material explicitMat, CTVisualTag.VisualStyle? forcedStyle = null)
-    {
+
+    private void ApplyMeshAndMaterial(GameObject obj, Mesh mesh, Material explicitMat)
+    {   
+        // Set up RenderChild
         Transform renderChild = obj.transform.Find("RenderChild");
         if (renderChild == null)
         {
@@ -269,6 +182,7 @@ public class CTObjectManager : MonoBehaviour
             renderChild = child.transform;
         }
 
+        // Apply mesh 
         MeshFilter mf = renderChild.GetComponent<MeshFilter>();
         if (mf == null) mf = renderChild.gameObject.AddComponent<MeshFilter>();
         mf.sharedMesh = mesh;
@@ -276,40 +190,21 @@ public class CTObjectManager : MonoBehaviour
         MeshRenderer mr = renderChild.GetComponent<MeshRenderer>();
         if (mr == null) mr = renderChild.gameObject.AddComponent<MeshRenderer>();
 
-        Renderer rend = mr;
 
-        // Decide/assign initial material
-        Material chosen = explicitMat != null ? explicitMat
-                          : (mr.sharedMaterial != null ? mr.sharedMaterial
-                          : defaultMaterial);
-
-        if (chosen != null) mr.sharedMaterial = chosen;
-
-        // Tag with style (forced if provided, else by texture presence)
-        var tag = obj.GetComponent<CTVisualTag>() ?? obj.AddComponent<CTVisualTag>();
-        if (forcedStyle.HasValue)
+        // apply material according to rules
+        if (mr.sharedMaterial != null) // already has a material
         {
-            tag.style = forcedStyle.Value;
+            // keep the same
         }
-        else
+        else if (explicitMat != null) // explicit material provided
         {
-            bool hasTex = MaterialHasTexture(mr.sharedMaterial);
-            tag.style = hasTex ? CTVisualTag.VisualStyle.MaterialLocked
-                               : CTVisualTag.VisualStyle.AutoColor;
+            mr.sharedMaterial = explicitMat;
+            MaterialManager.Instance.ApplyMaterial(obj, explicitMat);
         }
-
-        // Reset any previous tracking/overrides
-        autoColorTargets.Remove(rend);
-        originalBaseMaterials.Remove(rend);
-        originalBlocks.Remove(rend);
-        rend.SetPropertyBlock(null);
-
-        // Apply auto-color only for AutoColor style
-        if (tag.style == CTVisualTag.VisualStyle.AutoColor)
+        else // no material; try to assign based on name
         {
-            ApplyAutoColorToRenderer(mr);
+            MaterialManager.Instance.ApplyMaterial(obj, obj.name);
         }
-        // else MaterialLocked: leave the material as-is
     }
 
     private void ApplyMeshCollider(GameObject obj)
@@ -325,41 +220,11 @@ public class CTObjectManager : MonoBehaviour
         mc.sharedMesh = mf.sharedMesh;
     }
 
-    // --- Material Switching Logic ---
-    /// <summary>
-    /// Toggles between the color-coded (unique color per segment) and the single flesh texture view
-    /// for auto-colored renderers only.
-    /// </summary>
-    public void ToggleColorMode()
-    {
-        isColorCoded = !isColorCoded;
-
-        foreach (Renderer rend in autoColorTargets)
-        {
-            if (rend == null) continue;
-
-            if (isColorCoded)
-            {
-                if (originalBaseMaterials.TryGetValue(rend, out var baseMat) && baseMat != null)
-                    rend.sharedMaterial = baseMat;
-
-                if (originalBlocks.TryGetValue(rend, out var block) && block != null)
-                    rend.SetPropertyBlock(block);
-            }
-            else
-            {
-                if (standardFleshMaterial != null)
-                    rend.sharedMaterial = standardFleshMaterial;
-
-                rend.SetPropertyBlock(null);
-            }
-        }
-    }
-
     public void RegisterCTObject(GameObject obj)
-    {
-        if (!ctObjects.Contains(obj))
-            ctObjects.Add(obj);
+    {   
+        // Register in ID tracking
+        if (!idToObject.ContainsValue(obj))
+            idToObject.Add(nextID++, obj);
 
         CTRowHolder holder = obj.GetComponent<CTRowHolder>() ?? obj.AddComponent<CTRowHolder>();
         holder.isOriginalObject = true;
@@ -367,12 +232,15 @@ public class CTObjectManager : MonoBehaviour
 
         if (heartBeatController != null)
             heartBeatController.AttachOrConfigure(obj);
+
+        materialManager.RegisterObject(obj);
     }
 
     public void RegisterCTObjectChild(GameObject obj, GameObject parent)
-    {
-        if (!ctObjects.Contains(obj))
-            ctObjects.Add(obj);
+    {   
+        // Register in ID tracking
+        if (!idToObject.ContainsValue(obj))
+            idToObject.Add(nextID++, obj);
 
         CTRowHolder holder = obj.GetComponent<CTRowHolder>() ?? obj.AddComponent<CTRowHolder>();
         holder.isOriginalObject = false;
@@ -385,6 +253,8 @@ public class CTObjectManager : MonoBehaviour
 
         if (heartBeatController != null)
             heartBeatController.AttachChildWithInheritance(obj, parent);
+
+        materialManager.RegisterObject(obj);
     }
 
     // -------------------------------------------------------------------
@@ -411,17 +281,19 @@ public class CTObjectManager : MonoBehaviour
         InternalDeleteObject(obj);
 
         idToObject.Remove(id);
-        ctObjects.Remove(obj);
+        idToObject.Remove(GetIdByObject(obj));
     }
 
     private void InternalDeleteObject(GameObject obj)
     {
         if (obj == null) return;
 
+        // Deregister from MaterialManager
+        materialManager.UnregisterObject(obj);
+
         // Clean tracking for this object's renderer(s)
         foreach (var rend in obj.GetComponentsInChildren<Renderer>(true))
         {
-            autoColorTargets.Remove(rend);
             originalBlocks.Remove(rend);
             originalBaseMaterials.Remove(rend);
         }
@@ -442,10 +314,13 @@ public class CTObjectManager : MonoBehaviour
         Destroy(obj);
     }
 
+    // Helper to find parent CTRowHolder based on UI submenu
     private CTRowHolder FindParentHolder(GameObject obj)
     {
-        foreach (GameObject o in ctObjects)
+        foreach (var kv in idToObject)
         {
+            GameObject o = kv.Value;
+            if (o == null || o == obj) continue;
             CTRowHolder holder = o.GetComponent<CTRowHolder>();
             if (holder != null && holder.uiSubMenu != null)
             {
@@ -474,57 +349,16 @@ public class CTObjectManager : MonoBehaviour
         return null;
     }
 
-    // =========================
-    // Helpers
-    // =========================
-
-    private static bool MaterialHasTexture(Material m)
+    // Returns the ID for this object, or -1 if not found.
+    public int GetIdByObject(GameObject obj)
     {
-        if (m == null) return false;
-        if (m.HasProperty("_BaseMap") && m.GetTexture("_BaseMap") != null) return true; // URP/HDRP
-        if (m.HasProperty("_MainTex") && m.GetTexture("_MainTex") != null) return true; // Built-in
-        // Add others here if you use them (e.g., _BaseColorMap)
-        return false;
+        if (!obj) return -1;
+        foreach (var kv in idToObject)
+            if (kv.Value == obj)
+                return kv.Key;
+        return -1;
     }
 
-    private void ApplyAutoColorToRenderer(MeshRenderer mr)
-    {
-        if (mr == null) return;
 
-        // Choose a cycling base material if available; else default or existing
-        Material baseMat = (segmentColorMaterials != null && segmentColorMaterials.Length > 0)
-            ? segmentColorMaterials[colorIndex % segmentColorMaterials.Length]
-            : (mr.sharedMaterial != null ? mr.sharedMaterial : defaultMaterial);
-
-        mr.sharedMaterial = baseMat;
-
-        var rend = (Renderer)mr;
-
-        // Store base
-        originalBaseMaterials[rend] = baseMat;
-
-        // Apply per-segment tint
-        if (segmentColorPalette != null && segmentColorPalette.Length > 0)
-        {
-            Color unique = segmentColorPalette[colorIndex % segmentColorPalette.Length];
-            colorIndex++;
-
-            var block = new MaterialPropertyBlock();
-            block.SetColor("_Color", unique);
-            rend.SetPropertyBlock(block);
-            originalBlocks[rend] = block;
-        }
-        else
-        {
-            // Ensure no stale MPB
-            rend.SetPropertyBlock(null);
-            originalBlocks.Remove(rend);
-        }
-
-        autoColorTargets.Add(rend);
-
-        // Tag the owner as AutoColor (if present)
-        var tag = mr.GetComponentInParent<CTVisualTag>();
-        if (tag != null) tag.style = CTVisualTag.VisualStyle.AutoColor;
-    }
+    
 }
