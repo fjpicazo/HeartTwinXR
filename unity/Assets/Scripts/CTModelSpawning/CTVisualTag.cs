@@ -8,7 +8,7 @@ public class CTVisualTag : MonoBehaviour
     void Awake()
     {
         if (targetRenderer == null)
-            targetRenderer = GetComponentInParent<Renderer>();
+            targetRenderer = GetComponentInChildren<Renderer>(true);
     }
 
 

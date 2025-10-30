@@ -165,6 +165,13 @@ public class CTObjectManager : MonoBehaviour
         if (!string.IsNullOrEmpty(name))
             obj.name = name;
 
+        if (obj.GetComponentInChildren<Renderer>(true).sharedMaterial == null)
+        {
+            MaterialManager.Instance.ApplyMaterial(obj, obj.name);
+        }
+
+        
+
         RegisterCTObject(obj);
         return GetIdByObject(obj);
     }
