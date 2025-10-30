@@ -13,6 +13,5 @@ MonoBehaviour:
   m_Name: OrganLibrary
   m_EditorClassIdentifier: 
   organs:
-  - {fileID: 11400000, guid: 24cc525f5c03e394fa9c29a1f56c9b72, type: 2}
   - {fileID: 11400000, guid: d0c5f0df3020440488a5f0a5b094f065, type: 2}
   - {fileID: 11400000, guid: d1650b3608f7b404da34c37510f18a66, type: 2}

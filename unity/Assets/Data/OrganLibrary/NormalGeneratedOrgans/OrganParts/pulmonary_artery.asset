@@ -13,5 +13,6 @@ MonoBehaviour:
   m_Name: pulmonary_artery
   m_EditorClassIdentifier: 
   organPartName: Pulmonary_artery
-  organPartPrefab: {fileID: 919132149155446097, guid: e2bb93409de18ea429dfd51a1a80cd68, type: 3}
+  organPartPrefab: {fileID: 2731600255156368266, guid: 01f1f37e9ef32d348abf96a43ea147e0, type: 3}
   description: 'it is the Pulmonary_artery '
+  filePath: 

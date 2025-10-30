@@ -1,0 +1,2 @@
+D:\My Stuff\Coding\z_EdTech_2025_AI_Heart_Defects\unity\Library\Bee\Android\Prj\IL2CPP\Gradle\unityLibrary\src\main\cpp\CMakeLists.txt
+D:\My Stuff\Coding\z_EdTech_2025_AI_Heart_Defects\unity\Library\Bee\Android\Prj\IL2CPP\Gradle\unityLibrary\src\main\cpp\GameActivity\CMakeLists.txt

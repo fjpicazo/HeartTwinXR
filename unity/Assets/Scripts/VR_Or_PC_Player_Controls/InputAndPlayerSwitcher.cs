@@ -1,11 +1,19 @@
-﻿using UnityEngine;
+﻿using System;
+using System.Collections;
+using UnityEngine;
 using UnityEngine.InputSystem.UI;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 using UnityEngine.XR.Management;
-using System.Collections;
 
 public class InputAndPlayerSwitcher : MonoBehaviour
 {
+    public enum PlayerMode
+    {
+        Unknown,
+        PC,
+        VR
+    }
+
     public GameObject pcPlayer;
     public GameObject vrPlayer;
 
@@ -13,6 +21,9 @@ public class InputAndPlayerSwitcher : MonoBehaviour
     public InputSystemUIInputModule pcInputModule;
 
     public float timeoutSeconds = 5f;
+
+    public PlayerMode CurrentMode { get; private set; } = PlayerMode.Unknown;
+    public event Action<PlayerMode> PlayerModeChanged;
 
     void Start()
     {
@@ -76,6 +87,8 @@ public class InputAndPlayerSwitcher : MonoBehaviour
 
         if (xrInputModule != null) xrInputModule.enabled = true;
         if (pcInputModule != null) pcInputModule.enabled = false;
+
+        SetMode(PlayerMode.VR);
     }
 
     private void EnablePCMode()
@@ -87,6 +100,8 @@ public class InputAndPlayerSwitcher : MonoBehaviour
 
         if (xrInputModule != null) xrInputModule.enabled = false;
         if (pcInputModule != null) pcInputModule.enabled = true;
+
+        SetMode(PlayerMode.PC);
     }
 
     private void ToggleAudioListeners(GameObject activePlayer, GameObject inactivePlayer)
@@ -98,5 +113,14 @@ public class InputAndPlayerSwitcher : MonoBehaviour
         // Disable AudioListener on inactive player
         var inactiveListener = inactivePlayer?.GetComponentInChildren<AudioListener>(true);
         if (inactiveListener != null) inactiveListener.enabled = false;
+    }
+
+    private void SetMode(PlayerMode mode)
+    {
+        if (CurrentMode == mode)
+            return;
+
+        CurrentMode = mode;
+        PlayerModeChanged?.Invoke(CurrentMode);
     }
 }
