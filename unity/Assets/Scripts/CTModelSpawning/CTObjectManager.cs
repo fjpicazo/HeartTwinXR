@@ -66,11 +66,15 @@ public class CTObjectManager : MonoBehaviour
     // -------------------------------------------------------------------
     public int SpawnCTObject(string name, Mesh mesh, Material mat = null)
     {
-        GameObject obj = SpawnCTObjectInternal(name, mesh, ctRootParent, mat, false);
+        // Helper to wrap single Material into array
+        Material[] mats = null;
+        if (mat != null) mats = new Material[] { mat };
+
+        GameObject obj = SpawnCTObjectInternal(name, mesh, ctRootParent, mats, false);
         return GetIdByObject(obj);
     }
 
-    public GameObject SpawnCTObjectChild(string name, Mesh mesh, GameObject parent, Material mat = null)
+    public GameObject SpawnCTObjectChild(string name, Mesh mesh, GameObject parent, Material[] mats = null)
     {
         if (parent == null)
         {
@@ -78,7 +82,8 @@ public class CTObjectManager : MonoBehaviour
             return null;
         }
 
-        GameObject obj = SpawnCTObjectInternal(name, mesh, parent, mat, true);
+ 
+        GameObject obj = SpawnCTObjectInternal(name, mesh, parent, mats, true);
 
         // Find parent’s ID (register if not already tracked)
         int parentID = -1;
@@ -106,7 +111,7 @@ public class CTObjectManager : MonoBehaviour
         return obj;
     }
 
-    public GameObject SpawnCTObjectChild(string name, Mesh mesh, int parentID, Material mat = null)
+    public GameObject SpawnCTObjectChild(string name, Mesh mesh, int parentID, Material[] mats = null)
     {
         if (!idToObject.TryGetValue(parentID, out GameObject parent))
         {
@@ -114,7 +119,8 @@ public class CTObjectManager : MonoBehaviour
             return null;
         }
 
-        GameObject obj = SpawnCTObjectInternal(name, mesh, parent, mat, true);
+    
+        GameObject obj = SpawnCTObjectInternal(name, mesh, parent, mats, true);
 
         if (!idToChildren.ContainsKey(parentID))
             idToChildren[parentID] = new List<GameObject>();
@@ -123,7 +129,7 @@ public class CTObjectManager : MonoBehaviour
         return obj;
     }
 
-    private GameObject SpawnCTObjectInternal(string name, Mesh mesh, GameObject parent, Material mat, bool isChild)
+    private GameObject SpawnCTObjectInternal(string name, Mesh mesh, GameObject parent, Material[] mat, bool isChild)
     {
         if (parent == null) parent = ctRootParent;
 
@@ -138,7 +144,8 @@ public class CTObjectManager : MonoBehaviour
 
 
         // Apply mesh and material 
-        ApplyMeshAndMaterial(obj, mesh, mat);
+        ApplyMesh(obj, mesh);
+        ApplyMaterials(obj, obj.GetComponentInChildren<MeshRenderer>(), mat);
 
         if (isChild)
         {
@@ -170,49 +177,73 @@ public class CTObjectManager : MonoBehaviour
             MaterialManager.Instance.ApplyMaterial(obj, obj.name);
         }
 
-        
+
 
         RegisterCTObject(obj);
         return GetIdByObject(obj);
     }
 
 
+    // Ensure/prepare RenderChild, assign the mesh, and return its MeshRenderer
+    private MeshRenderer ApplyMesh(GameObject obj, Mesh mesh)
+    {
+        if (obj == null || mesh == null) return null;
 
-    private void ApplyMeshAndMaterial(GameObject obj, Mesh mesh, Material explicitMat)
-    {   
-        // Set up RenderChild
         Transform renderChild = obj.transform.Find("RenderChild");
         if (renderChild == null)
         {
-            GameObject child = new GameObject("RenderChild");
+            var child = new GameObject("RenderChild");
             child.transform.SetParent(obj.transform, false);
             renderChild = child.transform;
         }
 
-        // Apply mesh 
-        MeshFilter mf = renderChild.GetComponent<MeshFilter>();
+        var mf = renderChild.GetComponent<MeshFilter>();
         if (mf == null) mf = renderChild.gameObject.AddComponent<MeshFilter>();
         mf.sharedMesh = mesh;
 
-        MeshRenderer mr = renderChild.GetComponent<MeshRenderer>();
+        var mr = renderChild.GetComponent<MeshRenderer>();
         if (mr == null) mr = renderChild.gameObject.AddComponent<MeshRenderer>();
 
-
-        // apply material according to rules
-        if (mr.sharedMaterial != null) // already has a material
-        {
-            // keep the same
-        }
-        else if (explicitMat != null) // explicit material provided
-        {
-            mr.sharedMaterial = explicitMat;
-            MaterialManager.Instance.ApplyMaterial(obj, explicitMat);
-        }
-        else // no material; try to assign based on name
-        {
-            MaterialManager.Instance.ApplyMaterial(obj, obj.name);
-        }
+        return mr;
     }
+
+    // Apply materials (sharedMaterials) using only a provided list.
+    // Priority: sharedMatsOverride (fitted) → keep existing → name-based fallback.
+    private void ApplyMaterials(GameObject obj, MeshRenderer mr, Material[] sharedMatsOverride)
+    {
+        if (!obj || !mr) return;
+
+        // Determine the number of submeshes
+        int subCount = Mathf.Max(1, mr.GetComponent<MeshFilter>()?.sharedMesh?.subMeshCount ?? 1);
+
+        // 1) Use provided list, fitted to submesh count
+        if (sharedMatsOverride != null && sharedMatsOverride.Length > 0)
+        {
+            mr.sharedMaterials = Fit(sharedMatsOverride, subCount);
+            return;
+        }
+
+        // 2) If something already assigned, keep it
+        if (mr.sharedMaterial != null) return;
+
+        // 3) Fallback: assign by name (your manager fills all slots)
+        MaterialManager.Instance?.ApplyMaterial(obj, obj.name);
+    }
+
+    // Helper: fit/expand material list to submesh count (re-uses last material if needed)
+    private static Material[] Fit(Material[] src, int subMeshCount)
+    {
+        var dst = new Material[subMeshCount];
+        if (src == null || src.Length == 0) return dst; // leaves nulls (caller fallback handles)
+        for (int i = 0; i < subMeshCount; i++)
+            dst[i] = src[Mathf.Min(i, src.Length - 1)];
+        return dst;
+    }
+
+
+
+
+   
 
     private void ApplyMeshCollider(GameObject obj)
     {

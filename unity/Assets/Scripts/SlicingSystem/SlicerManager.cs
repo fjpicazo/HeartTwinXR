@@ -214,8 +214,8 @@ public class SlicerManager : MonoBehaviour
                 Destroy(tempUpper);
 
                 // Spawn child via your manager (keeps your components/prefab)
-                Material firstMat = (upMats != null && upMats.Length > 0) ? upMats[0] : (srcRenderer != null ? srcRenderer.sharedMaterial : null);
-                wrappedTop = ctObjectManager.SpawnCTObjectChild(childName, upMesh, target, firstMat);
+                Material[] parentsMats = target.GetComponentInChildren<CTVisualTag>().GetSavedMaterials();
+                wrappedTop = ctObjectManager.SpawnCTObjectChild(childName, upMesh, target, parentsMats);
 
                 if (wrappedTop != null)
                 {
@@ -254,8 +254,8 @@ public class SlicerManager : MonoBehaviour
                 string childName = target.name + "_Bottom";
                 Destroy(tempLower);
 
-                Material firstMat = (loMats != null && loMats.Length > 0) ? loMats[0] : (srcRenderer != null ? srcRenderer.sharedMaterial : null);
-                wrappedBottom = ctObjectManager.SpawnCTObjectChild(childName, loMesh, target, firstMat);
+                Material[] parentsMats = target.GetComponentInChildren<CTVisualTag>().GetSavedMaterials();
+                wrappedBottom = ctObjectManager.SpawnCTObjectChild(childName, loMesh, target, parentsMats);
 
                 if (wrappedBottom != null)
                 {
