@@ -30,13 +30,12 @@ public class SlicerManager : MonoBehaviour
     public CTObjectManager ctObjectManager;
     public OpacityUIManager opacityUIManager;
 
-    // === Volume shader wiring ===
-    [Header("Volume Rendering")]
-    public VolumeTextureLoader volumeSource;          // Your loader with Texture3D + worldToVolume
-    public Material volumeMaterialTemplate;           // Material using "CT/VolumeSurfaceURP"
+    // === Volume shader wiring (OBJECT-LOCKED) ===
+    [Header("Volume Rendering (Object-Locked)")]
+    public VolumeTextureLoader volumeSource;        // Loader that builds Texture3D + worldToVolume
+    public Material volumeMaterialTemplate;         // Material using "CT/VolumeSurfaceURP"
     public Vector2 windowLevel = new Vector2(2000, 1200);
-    public bool applyVolumeToCaps = true;             // If true, caps also use the volume shader
-    public bool previewClipWhileSlicing = true;       // Show a live clip plane preview before slice
+    public bool previewClipWhileSlicing = true;     // Optional: broadcast live clip plane during selection
 
     private GameObject markerInstance;
     private Vector3? firstClickPos = null;
@@ -143,7 +142,7 @@ public class SlicerManager : MonoBehaviour
             firstClickPos = null;
             firstClickedObject = null;
 
-            // Optional: clear clip preview after slicing
+            // Optional: clear preview clip plane after slicing
             if (previewClipWhileSlicing)
                 BroadcastClipPlane(new Vector4(0, 0, 0, 0));
         }
@@ -178,7 +177,7 @@ public class SlicerManager : MonoBehaviour
     }
 
     // MAIN: slice via SliceInstantiate in WORLD space
-    // - Preserves original submeshes/materials (your workflow)
+    // - Preserves original submeshes/materials
     // - Adds cap as the LAST submesh/material
     // - We KEEP caps by default
     void SliceObject(GameObject target, EzySlice.Plane worldPlane, Vector3 worldPoint)
@@ -243,8 +242,8 @@ public class SlicerManager : MonoBehaviour
                     if (dstMR != null && upMats != null && upMats.Length > 0)
                         dstMR.sharedMaterials = upMats;
 
-                    // ✅ apply volume shader to new piece
-                    EnsureVolumeOnObject(wrappedTop);
+                    // ✅ apply object-locked volume mapping to the new piece
+                    ApplyObjectLockedVolume(wrappedTop);
 
                     StartCoroutine(AssignConvexColliderSafely(wrappedTop, 0.001f));
                 }
@@ -285,8 +284,8 @@ public class SlicerManager : MonoBehaviour
                     if (dstMR != null && loMats != null && loMats.Length > 0)
                         dstMR.sharedMaterials = loMats;
 
-                    // ✅ apply volume shader to new piece
-                    EnsureVolumeOnObject(wrappedBottom);
+                    // ✅ apply object-locked volume mapping to the new piece
+                    ApplyObjectLockedVolume(wrappedBottom);
 
                     StartCoroutine(AssignConvexColliderSafely(wrappedBottom, 0.001f));
                 }
@@ -310,59 +309,7 @@ public class SlicerManager : MonoBehaviour
         target.SetActive(false);
     }
 
-    // ===== Volume helpers =====
-
-    // Attach volume material & MPB to renderer (all submeshes, or only cap if you edit below)
-    void EnsureVolumeOnRenderer(Renderer r)
-    {
-        if (r == null || volumeSource == null || volumeSource.volumeTex == null)
-            return;
-
-        // Ensure it has a volume material
-        var mats = r.materials; // instance array
-        if (mats == null || mats.Length == 0)
-        {
-            if (volumeMaterialTemplate != null)
-                r.materials = new[] { new Material(volumeMaterialTemplate) };
-        }
-        else
-        {
-            // Option A: apply volume to ALL submeshes (outer + caps)
-            for (int i = 0; i < mats.Length; i++)
-            {
-                if (applyVolumeToCaps || mats.Length == 1 || i < mats.Length - 1 || i == mats.Length - 1)
-                {
-                    if (volumeMaterialTemplate != null)
-                        mats[i] = new Material(volumeMaterialTemplate);
-                }
-            }
-            r.materials = mats;
-
-            // Option B (use only on caps): replace only last submesh material
-            // if (!applyVolumeToCaps && mats.Length > 0)
-            // {
-            //     int last = mats.Length - 1;
-            //     mats[last] = new Material(volumeMaterialTemplate);
-            //     r.materials = mats;
-            // }
-        }
-
-        // Set MPB values
-        var mpb = new MaterialPropertyBlock();
-        r.GetPropertyBlock(mpb);
-        mpb.SetTexture("_VolumeTex", volumeSource.volumeTex);
-        mpb.SetMatrix("_WorldToVolume", volumeSource.worldToVolume);
-        mpb.SetVector("_WindowLevel", new Vector4(windowLevel.x, windowLevel.y, 0, 0));
-        mpb.SetVector("_ClipPlane", new Vector4(0, 0, 0, 0)); // default no clip
-        r.SetPropertyBlock(mpb);
-    }
-
-    void EnsureVolumeOnObject(GameObject go)
-    {
-        if (!go) return;
-        var rs = go.GetComponentsInChildren<Renderer>(true);
-        foreach (var r in rs) EnsureVolumeOnRenderer(r);
-    }
+    // ===== Volume helpers (OBJECT-LOCKED) =====
 
     // Build (n, d) for shader from a point+normal in WORLD space: dot(n,X)+d=0
     static Vector4 BuildClipPlane(Vector3 planePoint, Vector3 planeNormal)
@@ -397,6 +344,54 @@ public class SlicerManager : MonoBehaviour
 
             r.GetPropertyBlock(mpb);
             mpb.SetVector("_ClipPlane", clipPlane);
+            r.SetPropertyBlock(mpb);
+        }
+    }
+
+    // Ensure the volume material is present and capture an OBJECT-LOCKED mapping for all renderers under 'go'
+    void ApplyObjectLockedVolume(GameObject go)
+    {
+        if (!go || volumeSource == null || volumeSource.volumeTex == null)
+        {
+            Debug.LogWarning("ApplyObjectLockedVolume: missing target or volumeSource/texture.");
+            return;
+        }
+
+        var renderers = go.GetComponentsInChildren<Renderer>(true);
+        foreach (var r in renderers)
+        {
+            if (!r) continue;
+
+            // Ensure the renderer uses the volume material (all submeshes)
+            var mats = r.materials; // instanced array
+            if (mats == null || mats.Length == 0)
+            {
+                if (volumeMaterialTemplate != null)
+                    r.materials = new[] { new Material(volumeMaterialTemplate) };
+            }
+            else
+            {
+                if (volumeMaterialTemplate != null)
+                {
+                    for (int i = 0; i < mats.Length; i++)
+                        mats[i] = new Material(volumeMaterialTemplate);
+                    r.materials = mats;
+                }
+            }
+
+            // Capture mapping at slice time: Object→World (now) then World→Volume
+            Matrix4x4 objToWorldAtSlice = r.transform.localToWorldMatrix;
+            Matrix4x4 objectToVolume = volumeSource.worldToVolume * objToWorldAtSlice;
+
+            // Push MPB
+            var mpb = new MaterialPropertyBlock();
+            r.GetPropertyBlock(mpb);
+            mpb.SetTexture("_VolumeTex", volumeSource.volumeTex);
+            mpb.SetMatrix("_ObjectToVolume", objectToVolume);
+            mpb.SetFloat("_LockToObject", 1.0f); // stick to object
+            mpb.SetVector("_WindowLevel", new Vector4(windowLevel.x, windowLevel.y, 0, 0));
+            // Pieces usually don't need the global clip; leave off (0,0,0,0). Add if desired.
+            mpb.SetVector("_ClipPlane", new Vector4(0, 0, 0, 0));
             r.SetPropertyBlock(mpb);
         }
     }
