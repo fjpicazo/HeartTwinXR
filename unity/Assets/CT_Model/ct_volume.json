@@ -1,0 +1,16 @@
+{
+  "shape": [
+    223,
+    233,
+    233
+  ],
+  "order": "ZYX",
+  "spacing": [
+    1.5,
+    1.5,
+    1.5
+  ],
+  "hu_min": -1000.0,
+  "hu_max": 2000.0,
+  "note": "Bytes are stored as Z-major (ZYX). Shape in this JSON is reported as (X,Y,Z) for Unity convenience."
+}

@@ -2275,6 +2275,73 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 33b39f2ca4ddd4be6bd946dc925223a6, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!1 &445341965
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 445341967}
+  - component: {fileID: 445341966}
+  m_Layer: 0
+  m_Name: 3dTextureManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &445341966
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 445341965}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d309f8f42f32a8749963ecaa00ca3587, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  rawBytes: {fileID: 4900000, guid: 771959351d6629e42af52ffa006e0e50, type: 3}
+  metaJson: {fileID: 4900000, guid: a86346502d5c96e47857b18dece0b9a1, type: 3}
+  volumeTex: {fileID: 0}
+  volumeSizeMM: {x: 1, y: 1, z: 1}
+  worldToVolume:
+    e00: 1
+    e01: 0
+    e02: 0
+    e03: 0
+    e10: 0
+    e11: 1
+    e12: 0
+    e13: 0
+    e20: 0
+    e21: 0
+    e22: 1
+    e23: 0
+    e30: 0
+    e31: 0
+    e32: 0
+    e33: 1
+  useR8: 1
+  volumeWorldSize: {x: 0.2, y: 0.2, z: 0.2}
+--- !u!4 &445341967
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 445341965}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -3.0250688, y: 2.0618446, z: -0.5407318}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &446075427
 GameObject:
   m_ObjectHideFlags: 0
@@ -2593,6 +2660,11 @@ MonoBehaviour:
   slicerHistory: {fileID: 1662209060}
   ctObjectManager: {fileID: 1567199476}
   opacityUIManager: {fileID: 887961726}
+  volumeSource: {fileID: 445341966}
+  volumeMaterialTemplate: {fileID: 2100000, guid: f30545ad5bc508c478d4df69a15794da, type: 2}
+  windowLevel: {x: 2000, y: 1200}
+  applyVolumeToCaps: 1
+  previewClipWhileSlicing: 1
 --- !u!1 &465565008
 GameObject:
   m_ObjectHideFlags: 0
@@ -6395,7 +6467,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 0, y: -0}
-  m_SizeDelta: {x: 0, y: 55}
+  m_SizeDelta: {x: 10, y: 55}
   m_Pivot: {x: 0, y: 1}
 --- !u!114 &955370213
 MonoBehaviour:
@@ -14203,3 +14275,4 @@ SceneRoots:
   - {fileID: 168047770}
   - {fileID: 1245889836}
   - {fileID: 517115445}
+  - {fileID: 445341967}
