@@ -149,11 +149,13 @@ public class CTObjectManager : MonoBehaviour
 
         if (isChild)
         {
+            //children are form sliced objects and they have a collider already put on
             obj.transform.localScale = parent.transform.localScale;
             RegisterCTObjectChild(obj, parent);
         }
         else
-        {
+        {   
+            // applies collider 
             ApplyMeshCollider(obj);
             obj.transform.localScale = Vector3.one;
             RegisterCTObject(obj);

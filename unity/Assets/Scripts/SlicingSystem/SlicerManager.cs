@@ -208,7 +208,7 @@ public class SlicerManager : MonoBehaviour
                 Material[] upMats = upMR.sharedMaterials; // includes cap as last entry
 
                 // If you want NO CAPS later, uncomment this line:
-                // RemoveCaps(upMesh, ref upMats);
+                // RemoveAllCaps(upMesh);
 
                 string childName = target.name + "_Top";
                 Destroy(tempUpper);
@@ -249,7 +249,7 @@ public class SlicerManager : MonoBehaviour
                 Material[] loMats = loMR.sharedMaterials;
 
                 // If you want NO CAPS later, uncomment this line:
-                // RemoveCaps(loMesh, ref loMats);
+                // RemoveAllCaps(loMesh);
 
                 string childName = target.name + "_Bottom";
                 Destroy(tempLower);
@@ -357,97 +357,152 @@ public class SlicerManager : MonoBehaviour
         mesh.uv = uvs;
     }
 
-    // OPTIONAL: remove the cap by deleting the last submesh and last material.
+    // OPTIONAL: remove the cap by deleting all submeshes which include the caps from slices.
     // Usage: uncomment calls in TOP/BOTTOM hull sections above.
-    static void RemoveCaps(Mesh mesh, ref Material[] mats)
+        static void RemoveAllCaps(Mesh mesh)
     {
-        if (mesh == null || mats == null) return;
-        if (mesh.subMeshCount <= 1 || mats.Length <= 1) return;
+        if (mesh == null)
+        {
+            return;
+        }
 
-        // drop last submesh (cap)
-        mesh.subMeshCount = mesh.subMeshCount - 1;
-
-        // drop last material (cap)
-        var newMats = new Material[mats.Length - 1];
-        for (int i = 0; i < newMats.Length; i++) newMats[i] = mats[i];
-        mats = newMats;
+        // If the mesh has more than one submesh (e.g., original + caps)
+        if (mesh.subMeshCount > 1)
+        {
+            // This command instantly discards all submesh data
+            // except for the very first one (index 0).
+            mesh.subMeshCount = 1;
+        }
     }
 
-    // Decimation + convex collider + MaintainGrabOffset — same as before
+    // Makes a simpler, convex collider for a sliced object.
+    // It runs in the background to prevent lag.
+    // It fixes the "spiky collider" bug by removing all sliced caps
+    // *only* for the physics mesh.
     IEnumerator AssignConvexColliderSafely(GameObject wrapper, float quality)
     {
-        if (wrapper == null) yield break;
+        if (wrapper == null) 
+            yield break;
 
+        // 1. Get the object's visual mesh
         MeshFilter mf = wrapper.GetComponentInChildren<MeshFilter>();
-        if (mf == null || mf.sharedMesh == null) yield break;
+        if (mf == null || mf.sharedMesh == null)
+        {
+            Debug.LogWarning($"AssignConvexColliderSafely: No MeshFilter found on {wrapper.name}.");
+            yield break;
+        }
 
-        Mesh meshCopy = Instantiate(mf.sharedMesh);
+        // ------------------------------------------
+        // 🔹 The Fix for Spiky Colliders
+        // ------------------------------------------
+
+        // 1. Create a copy of the mesh. This copy will be used for physics.
+        Mesh physicsMeshCopy = Instantiate(mf.sharedMesh);
+        
+        // 2. ** APPLY THE FIX **
+        // Remove all cap submeshes from the mesh itself using our helper.
+        // This leaves only the original mesh (submesh 0) and makes it "clean"
+        // for the simplifier, preventing the collider from randomly bulging out if the cap was slightly off.
+        RemoveAllCaps(physicsMeshCopy);
+
+        // Wait a frame before starting the heavy lifting.
         yield return null;
 
-        Mesh simplifiedMesh = meshCopy;
-
+        // ------------------------------------------
+        // 🔹 Run Simplification in Background
+        // ------------------------------------------
+        
+        // This will be our final, simple physics mesh
+        Mesh simplifiedMesh = physicsMeshCopy; 
         MeshSimplifier simplifier = null;
+
+        // Set up the simplifier
         try
         {
             simplifier = new MeshSimplifier();
-            simplifier.Initialize(meshCopy);
+            // Initialize with our "clean" capless mesh (physicsMeshCopy)
+            simplifier.Initialize(physicsMeshCopy); 
         }
         catch (System.Exception e)
         {
-            Debug.LogWarning($"MeshSimplifier initialization failed: {e.Message}");
+            Debug.LogWarning($"MeshSimplifier initialization failed for {wrapper.name}: {e.Message}");
         }
 
         yield return null;
 
+        // Start the async task (runs on another thread so it doesn't freeze the game)
         Task<MeshSimplifier> simplifyTask = null;
         if (simplifier != null)
         {
-            try { simplifyTask = MeshSimplificationHelper.SimplifyMeshAsync(simplifier, quality); }
-            catch (System.Exception e) { Debug.LogWarning($"Failed to start mesh simplification task: {e.Message}"); }
+            try 
+            { 
+                simplifyTask = MeshSimplificationHelper.SimplifyMeshAsync(simplifier, quality); 
+            }
+            catch (System.Exception e) 
+            { 
+                Debug.LogWarning($"Failed to start mesh simplification task for {wrapper.name}: {e.Message}"); 
+            }
         }
 
+        // Wait here (without freezing) until the task is done
         if (simplifyTask != null)
         {
-            while (!simplifyTask.IsCompleted) yield return null;
+            while (!simplifyTask.IsCompleted) 
+                yield return null;
         }
 
+        // ------------------------------------------
+        // 🔹 Get the Result and Apply to Collider
+        // ------------------------------------------
         try
         {
+            // Check if the task finished and was successful
             if (simplifyTask != null && simplifyTask.IsCompletedSuccessfully)
             {
                 MeshSimplifier simplifiedResult = simplifyTask.Result;
                 if (simplifiedResult != null)
                 {
+                    // Success! Get the simple mesh.
                     simplifiedMesh = simplifiedResult.ToMesh();
                     simplifiedMesh.RecalculateBounds();
-                    simplifiedMesh.RecalculateNormals();
                 }
                 else
                 {
-                    Debug.LogWarning("Mesh simplification task failed, using original mesh.");
+                    Debug.LogWarning($"Mesh simplification result was null for {wrapper.name}.");
                 }
             }
-            else
+            else if (simplifyTask != null)
             {
-                Debug.LogWarning("Mesh simplification task did not complete successfully. Using original mesh.");
+                // Task failed, just use the un-simplified (but capless) mesh
+                Debug.LogWarning($"Mesh simplification task failed for {wrapper.name}: {simplifyTask.Exception.Message}. Using capless original.");
             }
         }
         catch (System.Exception e)
         {
-            Debug.LogWarning($"Mesh simplification failed during result retrieval: {e.Message}");
+            Debug.LogWarning($"Mesh simplification failed during result retrieval for {wrapper.name}: {e.Message}");
         }
 
+        // Find or add the MeshCollider component
         MeshCollider mc = wrapper.GetComponent<MeshCollider>();
-        if (mc == null) mc = wrapper.AddComponent<MeshCollider>();
+        if (mc == null) 
+            mc = wrapper.AddComponent<MeshCollider>();
 
-        mc.sharedMesh = null;
+        // Apply our new, simple, safe mesh to the collider
+        mc.sharedMesh = null; // Clear the old one first
         mc.convex = true;
-        mc.sharedMesh = simplifiedMesh;
+        mc.sharedMesh = simplifiedMesh; // This is the simple, capless mesh
 
         yield return null;
 
+        // ------------------------------------------
+        // 🔹 Final Setup
+        // ------------------------------------------
+
+        // Tell the grab script to update its settings based on the new collider
         MaintainGrabOffset grab = wrapper.GetComponent<MaintainGrabOffset>();
-        if (grab == null) grab = wrapper.AddComponent<MaintainGrabOffset>();
+        if (grab == null) 
+            grab = wrapper.AddComponent<MaintainGrabOffset>();
+            
         grab.RecomputeAttachFromCollider();
     }
 
