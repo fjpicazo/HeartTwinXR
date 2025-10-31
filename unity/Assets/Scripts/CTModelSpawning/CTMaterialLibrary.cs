@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-public class MaterialLibrary : MonoBehaviour
+public class CTMaterialLibrary : MonoBehaviour
 {
     // Was 'readonly' — must be set at runtime in Awake().
     private Dictionary<string, Material> _lookup;
