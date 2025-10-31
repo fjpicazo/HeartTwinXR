@@ -1,4 +1,5 @@
 import os
+import json
 import numpy as np
 import nibabel as nib
 import trimesh
@@ -22,6 +23,15 @@ except Exception:
 SMOOTH_SIGMA      = 1.0
 MARCHING_STEP     = 2
 TAUBIN_ITERS      = 6
+
+# ===============================
+# 3D Texture Export Config
+# ===============================
+EXPORT_VOLUME_3DTEX   = True   # toggle the exporter on/off
+VOLUME_HU_MIN         = -1000  # HU window min used for normalization
+VOLUME_HU_MAX         =  2000  # HU window max used for normalization
+VOLUME_MAX_DIM        = 320    # downsample by striding so max(X,Y,Z) <= this (None = no downsample)
+VOLUME_FORMAT_R8      = True   # True=R8, False=RHalf (bytes writer below implements R8)
 
 # ===============================
 # TotalSegmentator
@@ -84,6 +94,79 @@ def save_obj_with_uvs_only(mesh: trimesh.Trimesh, uvs, output_path, affine):
     print(f"💾 Saved OBJ (UVs only): {output_path}")
 
 # ===============================
+# Volume → Texture3D raw export
+# ===============================
+def _compute_stride_for_max_dim(shape_xyz, max_dim):
+    """Return integer strides for (Z,Y,X) slicing so that max dim <= max_dim by simple subsampling."""
+    if max_dim is None:
+        return (1, 1, 1)
+    z, y, x = shape_xyz  # nib typically returns (Z,Y,X)
+    sx = max(1, int(np.ceil(x / max_dim)))
+    sy = max(1, int(np.ceil(y / max_dim)))
+    sz = max(1, int(np.ceil(z / max_dim)))
+    return (sz, sy, sx)
+
+def export_volume_3dtex(ct_path, output_dir,
+                        hu_min=VOLUME_HU_MIN, hu_max=VOLUME_HU_MAX,
+                        max_dim=VOLUME_MAX_DIM, use_r8=VOLUME_FORMAT_R8):
+    """
+    Writes:
+      - ct_volume.bytes : raw scalar data (R channel), normalized to [0,1] (R8 by default)
+      - ct_volume.json  : { shape:[X,Y,Z], order:"ZYX", spacing:[sx,sy,sz], hu_min, hu_max }
+    """
+    print("🧊 Loading CT for 3D texture export:", ct_path)
+    img = nib.load(ct_path)
+    vol = img.get_fdata(dtype=np.float32)  # (Z,Y,X)
+    spacing_zyx = img.header.get_zooms()[:3]  # (Z,Y,X) mm
+
+    # Downsample by stride to keep memory reasonable (keeps alignment simple)
+    sz, sy, sx = _compute_stride_for_max_dim(vol.shape, max_dim)
+    if (sz, sy, sx) != (1, 1, 1):
+        print(f"🔻 Downsampling by stride (z,y,x)=({sz},{sy},{sx})")
+        vol = vol[::sz, ::sy, ::sx]
+        spacing_zyx = (spacing_zyx[0] * sz, spacing_zyx[1] * sy, spacing_zyx[2] * sx)
+
+    # Normalize HU → [0,1] for R8
+    print(f"🎚️ Normalizing HU to [0,1] using window: [{hu_min}, {hu_max}]")
+    vol = (vol - hu_min) / (hu_max - hu_min)
+    vol = np.clip(vol, 0.0, 1.0)
+
+    # Reorder meta to (X,Y,Z) for Unity convenience (we keep the raw array as-is in ZYX order)
+    Z, Y, X = vol.shape
+    shape_xyz = (X, Y, Z)
+    spacing_xyz = (spacing_zyx[2], spacing_zyx[1], spacing_zyx[0])
+
+    raw_path  = os.path.join(output_dir, "ct_volume.bytes")
+    meta_path = os.path.join(output_dir, "ct_volume.json")
+
+    # Write bytes
+    if use_r8:
+        as_uint8 = (vol * 255.0 + 0.5).astype(np.uint8)  # still in ZYX memory order
+        as_uint8.tofile(raw_path)
+    else:
+        # For RHalf you'd need to write 16-bit half floats; Python doesn't have a native half dtype.
+        # You could use np.float16 and turn that into bytes, then in Unity use TextureFormat.RHalf.
+        as_f16 = vol.astype(np.float16)
+        as_f16.tofile(raw_path)
+
+    meta = {
+        "shape": [int(shape_xyz[0]), int(shape_xyz[1]), int(shape_xyz[2])],  # (X,Y,Z)
+        "order": "ZYX",               # how ct_volume.bytes is stored in memory
+        "spacing": [float(spacing_xyz[0]), float(spacing_xyz[1]), float(spacing_xyz[2])],  # mm
+        "hu_min": float(hu_min),
+        "hu_max": float(hu_max),
+        # Optional hints for alignment (useful when building worldToVolume)
+        "note": "Bytes are stored as Z-major (ZYX). Shape in this JSON is reported as (X,Y,Z) for Unity convenience."
+    }
+    with open(meta_path, "w") as f:
+        json.dump(meta, f, indent=2)
+
+    vox_count = int(X * Y * Z)
+    bpp = 1 if use_r8 else 2
+    size_mb = vox_count * bpp / (1024 * 1024)
+    print(f"💾 Wrote 3D texture: {raw_path} ({size_mb:.1f} MB), meta: {meta_path}")
+
+# ===============================
 # Main — task selection
 #   - "heart"  -> only heartchambers_highres
 #   - "total"  -> ONLY total, include EVERYTHING (no filtering, no skips)
@@ -91,6 +174,17 @@ def save_obj_with_uvs_only(mesh: trimesh.Trimesh, uvs, output_path, affine):
 # ===============================
 def main(ct_path, output_dir, segmentation_task="heart"):
     os.makedirs(output_dir, exist_ok=True)
+
+    # --- Export the 3D volume texture first (once) ---
+    if EXPORT_VOLUME_3DTEX:
+        export_volume_3dtex(
+            ct_path,
+            output_dir,
+            hu_min=VOLUME_HU_MIN,
+            hu_max=VOLUME_HU_MAX,
+            max_dim=VOLUME_MAX_DIM,
+            use_r8=VOLUME_FORMAT_R8
+        )
 
     print("🧹 Clearing old OBJ files...")
     for f in os.listdir(output_dir):
@@ -116,6 +210,7 @@ def main(ct_path, output_dir, segmentation_task="heart"):
         cmap = class_map.get(task, {})
         print(f"🧩 Using {len(cmap)} labels for task '{task}'")
 
+        # spacing from affine diagonal (may be negative depending on orientation)
         spacing = np.abs(np.diag(affine_for_save))[:3]
 
         for label_id in np.unique(seg_data):
@@ -137,10 +232,9 @@ def main(ct_path, output_dir, segmentation_task="heart"):
 
             lname = (label_name or "").lower()
 
-            # 🚫 No filtering or skipping when task == "total"
-            # (keeps EVERYTHING, including "heart")
+            # Keep EVERYTHING when task == "total" (no filtering)
 
-            # De-dupe across tasks by name (still sensible)
+            # De-dupe across tasks by name
             if lname in processed_names:
                 continue
 

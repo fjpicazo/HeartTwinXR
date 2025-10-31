@@ -30,6 +30,14 @@ public class SlicerManager : MonoBehaviour
     public CTObjectManager ctObjectManager;
     public OpacityUIManager opacityUIManager;
 
+    // === Volume shader wiring ===
+    [Header("Volume Rendering")]
+    public VolumeTextureLoader volumeSource;          // Your loader with Texture3D + worldToVolume
+    public Material volumeMaterialTemplate;           // Material using "CT/VolumeSurfaceURP"
+    public Vector2 windowLevel = new Vector2(2000, 1200);
+    public bool applyVolumeToCaps = true;             // If true, caps also use the volume shader
+    public bool previewClipWhileSlicing = true;       // Show a live clip plane preview before slice
+
     private GameObject markerInstance;
     private Vector3? firstClickPos = null;
     private GameObject firstClickedObject = null;
@@ -134,6 +142,10 @@ public class SlicerManager : MonoBehaviour
 
             firstClickPos = null;
             firstClickedObject = null;
+
+            // Optional: clear clip preview after slicing
+            if (previewClipWhileSlicing)
+                BroadcastClipPlane(new Vector4(0, 0, 0, 0));
         }
     }
 
@@ -152,6 +164,13 @@ public class SlicerManager : MonoBehaviour
         Vector3 planeNormal = Vector3.Cross(cutLine, screenForward).normalized;
         Vector3 planePoint = pointA;
 
+        // Optional live clip preview (for all current volume-shaded meshes)
+        if (previewClipWhileSlicing)
+        {
+            var clip = BuildClipPlane(planePoint, planeNormal);
+            BroadcastClipPlane(clip);
+        }
+
         EzySlice.Plane plane = new EzySlice.Plane();
         plane.Compute(planePoint, planeNormal);
 
@@ -159,7 +178,7 @@ public class SlicerManager : MonoBehaviour
     }
 
     // MAIN: slice via SliceInstantiate in WORLD space
-    // - Preserves original submeshes/materials
+    // - Preserves original submeshes/materials (your workflow)
     // - Adds cap as the LAST submesh/material
     // - We KEEP caps by default
     void SliceObject(GameObject target, EzySlice.Plane worldPlane, Vector3 worldPoint)
@@ -170,7 +189,6 @@ public class SlicerManager : MonoBehaviour
         if (mf == null) return;
 
         GameObject mfObj = mf.gameObject;
-        var srcRenderer = mfObj.GetComponent<MeshRenderer>();
 
         GameObject[] pieces = mfObj.SliceInstantiate(worldPoint, worldPlane.normal, null);
         if (pieces == null || pieces.Length == 0) return;
@@ -197,7 +215,6 @@ public class SlicerManager : MonoBehaviour
         // ---- TOP HULL ----
         if (tempUpper != null)
         {
-            // Normalize cap UVs to a single 0..1 tile (prevents heavy tiling)
             FixCapUVs(tempUpper, worldPlane.normal);
 
             var upMF = tempUpper.GetComponentInChildren<MeshFilter>();
@@ -214,7 +231,7 @@ public class SlicerManager : MonoBehaviour
                 Destroy(tempUpper);
 
                 // Spawn child via your manager (keeps your components/prefab)
-                Material[] parentsMats = target.GetComponentInChildren<CTVisualTag>().GetSavedMaterials();
+                Material[] parentsMats = target.GetComponentInChildren<CTVisualTag>()?.GetSavedMaterials();
                 wrappedTop = ctObjectManager.SpawnCTObjectChild(childName, upMesh, target, parentsMats);
 
                 if (wrappedTop != null)
@@ -222,10 +239,12 @@ public class SlicerManager : MonoBehaviour
                     if (ParentObject != null) wrappedTop.transform.SetParent(ParentObject.transform, true);
                     else wrappedTop.transform.SetParent(target.transform.parent, true);
 
-                    // Apply full materials array (keeps cap material)
                     var dstMR = wrappedTop.GetComponentInChildren<MeshRenderer>();
                     if (dstMR != null && upMats != null && upMats.Length > 0)
                         dstMR.sharedMaterials = upMats;
+
+                    // ✅ apply volume shader to new piece
+                    EnsureVolumeOnObject(wrappedTop);
 
                     StartCoroutine(AssignConvexColliderSafely(wrappedTop, 0.001f));
                 }
@@ -254,7 +273,7 @@ public class SlicerManager : MonoBehaviour
                 string childName = target.name + "_Bottom";
                 Destroy(tempLower);
 
-                Material[] parentsMats = target.GetComponentInChildren<CTVisualTag>().GetSavedMaterials();
+                Material[] parentsMats = target.GetComponentInChildren<CTVisualTag>()?.GetSavedMaterials();
                 wrappedBottom = ctObjectManager.SpawnCTObjectChild(childName, loMesh, target, parentsMats);
 
                 if (wrappedBottom != null)
@@ -265,6 +284,9 @@ public class SlicerManager : MonoBehaviour
                     var dstMR = wrappedBottom.GetComponentInChildren<MeshRenderer>();
                     if (dstMR != null && loMats != null && loMats.Length > 0)
                         dstMR.sharedMaterials = loMats;
+
+                    // ✅ apply volume shader to new piece
+                    EnsureVolumeOnObject(wrappedBottom);
 
                     StartCoroutine(AssignConvexColliderSafely(wrappedBottom, 0.001f));
                 }
@@ -288,7 +310,98 @@ public class SlicerManager : MonoBehaviour
         target.SetActive(false);
     }
 
-    // ===== Helpers =====
+    // ===== Volume helpers =====
+
+    // Attach volume material & MPB to renderer (all submeshes, or only cap if you edit below)
+    void EnsureVolumeOnRenderer(Renderer r)
+    {
+        if (r == null || volumeSource == null || volumeSource.volumeTex == null)
+            return;
+
+        // Ensure it has a volume material
+        var mats = r.materials; // instance array
+        if (mats == null || mats.Length == 0)
+        {
+            if (volumeMaterialTemplate != null)
+                r.materials = new[] { new Material(volumeMaterialTemplate) };
+        }
+        else
+        {
+            // Option A: apply volume to ALL submeshes (outer + caps)
+            for (int i = 0; i < mats.Length; i++)
+            {
+                if (applyVolumeToCaps || mats.Length == 1 || i < mats.Length - 1 || i == mats.Length - 1)
+                {
+                    if (volumeMaterialTemplate != null)
+                        mats[i] = new Material(volumeMaterialTemplate);
+                }
+            }
+            r.materials = mats;
+
+            // Option B (use only on caps): replace only last submesh material
+            // if (!applyVolumeToCaps && mats.Length > 0)
+            // {
+            //     int last = mats.Length - 1;
+            //     mats[last] = new Material(volumeMaterialTemplate);
+            //     r.materials = mats;
+            // }
+        }
+
+        // Set MPB values
+        var mpb = new MaterialPropertyBlock();
+        r.GetPropertyBlock(mpb);
+        mpb.SetTexture("_VolumeTex", volumeSource.volumeTex);
+        mpb.SetMatrix("_WorldToVolume", volumeSource.worldToVolume);
+        mpb.SetVector("_WindowLevel", new Vector4(windowLevel.x, windowLevel.y, 0, 0));
+        mpb.SetVector("_ClipPlane", new Vector4(0, 0, 0, 0)); // default no clip
+        r.SetPropertyBlock(mpb);
+    }
+
+    void EnsureVolumeOnObject(GameObject go)
+    {
+        if (!go) return;
+        var rs = go.GetComponentsInChildren<Renderer>(true);
+        foreach (var r in rs) EnsureVolumeOnRenderer(r);
+    }
+
+    // Build (n, d) for shader from a point+normal in WORLD space: dot(n,X)+d=0
+    static Vector4 BuildClipPlane(Vector3 planePoint, Vector3 planeNormal)
+    {
+        planeNormal = planeNormal.normalized;
+        float d = -Vector3.Dot(planeNormal, planePoint);
+        return new Vector4(planeNormal.x, planeNormal.y, planeNormal.z, d);
+    }
+
+    // Push clip plane to all current volume-shaded renderers (global preview/cleanup)
+    void BroadcastClipPlane(Vector4 clipPlane)
+    {
+        if (ctObjectManager == null || ctObjectManager.gameObject == null) return;
+        var rs = ctObjectManager.gameObject.GetComponentsInChildren<Renderer>(true);
+        var mpb = new MaterialPropertyBlock();
+        foreach (var r in rs)
+        {
+            if (r == null) continue;
+
+            // only touch renderers using the volume shader
+            var sm = r.sharedMaterials;
+            bool hasVolume = false;
+            for (int i = 0; i < sm.Length; i++)
+            {
+                if (sm[i] && sm[i].shader && sm[i].shader.name == "CT/VolumeSurfaceURP")
+                {
+                    hasVolume = true;
+                    break;
+                }
+            }
+            if (!hasVolume) continue;
+
+            r.GetPropertyBlock(mpb);
+            mpb.SetVector("_ClipPlane", clipPlane);
+            r.SetPropertyBlock(mpb);
+        }
+    }
+
+    // ===== Existing helpers =====
 
     // Copy pos/rot/scale exactly
     void CopyTransform(Transform source, Transform target)
@@ -357,34 +470,19 @@ public class SlicerManager : MonoBehaviour
         mesh.uv = uvs;
     }
 
-    // OPTIONAL: remove the cap by deleting all submeshes which include the caps from slices.
-    // Usage: uncomment calls in TOP/BOTTOM hull sections above.
-        static void RemoveAllCaps(Mesh mesh)
+    // OPTIONAL: remove all cap submeshes (use for physics copy)
+    static void RemoveAllCaps(Mesh mesh)
     {
-        if (mesh == null)
-        {
-            return;
-        }
-
-        // If the mesh has more than one submesh (e.g., original + caps)
+        if (mesh == null) return;
         if (mesh.subMeshCount > 1)
-        {
-            // This command instantly discards all submesh data
-            // except for the very first one (index 0).
             mesh.subMeshCount = 1;
-        }
     }
 
-    // Makes a simpler, convex collider for a sliced object.
-    // It runs in the background to prevent lag.
-    // It fixes the "spiky collider" bug by removing all sliced caps
-    // *only* for the physics mesh.
+    // Makes a simpler, convex collider for a sliced object (runs async)
     IEnumerator AssignConvexColliderSafely(GameObject wrapper, float quality)
     {
-        if (wrapper == null) 
-            yield break;
+        if (wrapper == null) yield break;
 
-        // 1. Get the object's visual mesh
         MeshFilter mf = wrapper.GetComponentInChildren<MeshFilter>();
         if (mf == null || mf.sharedMesh == null)
         {
@@ -392,36 +490,19 @@ public class SlicerManager : MonoBehaviour
             yield break;
         }
 
-        // ------------------------------------------
-        // 🔹 The Fix for Spiky Colliders
-        // ------------------------------------------
-
-        // 1. Create a copy of the mesh. This copy will be used for physics.
+        // Physics mesh copy, remove caps to avoid spiky colliders
         Mesh physicsMeshCopy = Instantiate(mf.sharedMesh);
-        
-        // 2. ** APPLY THE FIX **
-        // Remove all cap submeshes from the mesh itself using our helper.
-        // This leaves only the original mesh (submesh 0) and makes it "clean"
-        // for the simplifier, preventing the collider from randomly bulging out if the cap was slightly off.
         RemoveAllCaps(physicsMeshCopy);
 
-        // Wait a frame before starting the heavy lifting.
         yield return null;
 
-        // ------------------------------------------
-        // 🔹 Run Simplification in Background
-        // ------------------------------------------
-        
-        // This will be our final, simple physics mesh
-        Mesh simplifiedMesh = physicsMeshCopy; 
+        Mesh simplifiedMesh = physicsMeshCopy;
         MeshSimplifier simplifier = null;
 
-        // Set up the simplifier
         try
         {
             simplifier = new MeshSimplifier();
-            // Initialize with our "clean" capless mesh (physicsMeshCopy)
-            simplifier.Initialize(physicsMeshCopy); 
+            simplifier.Initialize(physicsMeshCopy);
         }
         catch (System.Exception e)
         {
@@ -430,39 +511,33 @@ public class SlicerManager : MonoBehaviour
 
         yield return null;
 
-        // Start the async task (runs on another thread so it doesn't freeze the game)
         Task<MeshSimplifier> simplifyTask = null;
         if (simplifier != null)
         {
-            try 
-            { 
-                simplifyTask = MeshSimplificationHelper.SimplifyMeshAsync(simplifier, quality); 
+            try
+            {
+                // Replace with your own async call if different
+                simplifyTask = MeshSimplificationHelper.SimplifyMeshAsync(simplifier, quality);
             }
-            catch (System.Exception e) 
-            { 
-                Debug.LogWarning($"Failed to start mesh simplification task for {wrapper.name}: {e.Message}"); 
+            catch (System.Exception e)
+            {
+                Debug.LogWarning($"Failed to start mesh simplification task for {wrapper.name}: {e.Message}");
             }
         }
 
-        // Wait here (without freezing) until the task is done
         if (simplifyTask != null)
         {
-            while (!simplifyTask.IsCompleted) 
+            while (!simplifyTask.IsCompleted)
                 yield return null;
         }
 
-        // ------------------------------------------
-        // 🔹 Get the Result and Apply to Collider
-        // ------------------------------------------
         try
         {
-            // Check if the task finished and was successful
             if (simplifyTask != null && simplifyTask.IsCompletedSuccessfully)
             {
                 MeshSimplifier simplifiedResult = simplifyTask.Result;
                 if (simplifiedResult != null)
                 {
-                    // Success! Get the simple mesh.
                     simplifiedMesh = simplifiedResult.ToMesh();
                     simplifiedMesh.RecalculateBounds();
                 }
@@ -473,8 +548,7 @@ public class SlicerManager : MonoBehaviour
             }
             else if (simplifyTask != null)
             {
-                // Task failed, just use the un-simplified (but capless) mesh
-                Debug.LogWarning($"Mesh simplification task failed for {wrapper.name}: {simplifyTask.Exception.Message}. Using capless original.");
+                Debug.LogWarning($"Mesh simplification task failed for {wrapper.name}: {simplifyTask.Exception?.Message}. Using capless original.");
             }
         }
         catch (System.Exception e)
@@ -482,27 +556,17 @@ public class SlicerManager : MonoBehaviour
             Debug.LogWarning($"Mesh simplification failed during result retrieval for {wrapper.name}: {e.Message}");
         }
 
-        // Find or add the MeshCollider component
         MeshCollider mc = wrapper.GetComponent<MeshCollider>();
-        if (mc == null) 
-            mc = wrapper.AddComponent<MeshCollider>();
+        if (mc == null) mc = wrapper.AddComponent<MeshCollider>();
 
-        // Apply our new, simple, safe mesh to the collider
-        mc.sharedMesh = null; // Clear the old one first
+        mc.sharedMesh = null;
         mc.convex = true;
-        mc.sharedMesh = simplifiedMesh; // This is the simple, capless mesh
+        mc.sharedMesh = simplifiedMesh;
 
         yield return null;
 
-        // ------------------------------------------
-        // 🔹 Final Setup
-        // ------------------------------------------
-
-        // Tell the grab script to update its settings based on the new collider
         MaintainGrabOffset grab = wrapper.GetComponent<MaintainGrabOffset>();
-        if (grab == null) 
-            grab = wrapper.AddComponent<MaintainGrabOffset>();
-            
+        if (grab == null) grab = wrapper.AddComponent<MaintainGrabOffset>();
         grab.RecomputeAttachFromCollider();
     }
 
