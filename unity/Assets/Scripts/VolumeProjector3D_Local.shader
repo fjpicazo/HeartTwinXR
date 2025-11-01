@@ -1,12 +1,4 @@
-// =============================================
-// Local-Space CT Volume Projection — Complete Bundle
-// (Pull 3D CT pixels in OBJECT space; per-mesh optional overrides)
-// =============================================
-
-// -------------------------------------------------
-// FILE 1: Shaders/CT_VolumeProjector3D_Local.shader
-// -------------------------------------------------
-Shader "CT/VolumeProjector3D_Local"
+Shader "CT/VolumeProjector3D_Local_Opaque"
 {
     Properties
     {
@@ -14,19 +6,20 @@ Shader "CT/VolumeProjector3D_Local"
         _VolumeTex("Volume Tex (R8/RHalf)", 3D) = "" {}
         _Intensity("Intensity", Range(0,4)) = 1
         _Gamma("Gamma", Range(0.1, 3.0)) = 1
-        _Opacity("Opacity (overlay)", Range(0,1)) = 1
         _ClampMin("Clamp Min", Range(0,1)) = 0
         _ClampMax("Clamp Max", Range(0,1)) = 1
         _UseTriplanar("Triplanar Blend", Float) = 0
-        // NOTE: _ObjectToVolume is NOT a Property; it's a uniform set from code.
+        _AlphaClip("Enable Alpha Clip (0/1)", Float) = 0
+        _Cutoff("Clip Threshold", Range(0,1)) = 0.001
+        // NOTE: _ObjectToVolume is a uniform (set from code via MPB), not a Property
     }
 
     SubShader
     {
-        Tags { "RenderType"="Transparent" "Queue"="Transparent" "IgnoreProjector"="True" }
+        // Opaque surface
+        Tags { "RenderType"="Opaque" "Queue"="Geometry" }
         LOD 100
-        Blend SrcAlpha OneMinusSrcAlpha
-        ZWrite Off
+        ZWrite On
         Cull Back
 
         Pass
@@ -36,7 +29,6 @@ Shader "CT/VolumeProjector3D_Local"
             #pragma vertex   vert
             #pragma fragment frag
             #pragma multi_compile_instancing
-            #pragma multi_compile_fog
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
@@ -45,11 +37,13 @@ Shader "CT/VolumeProjector3D_Local"
 
             CBUFFER_START(UnityPerMaterial)
             float4 _BaseColor;
-            float  _Intensity, _Gamma, _Opacity, _ClampMin, _ClampMax;
+            float  _Intensity, _Gamma, _ClampMin, _ClampMax;
             float  _UseTriplanar;
+            float  _AlphaClip;
+            float  _Cutoff;
             CBUFFER_END
 
-            // Matrix is a plain uniform (set via MPB)
+            // Set via MaterialPropertyBlock
             float4x4 _ObjectToVolume;
 
             struct Attributes {
@@ -73,14 +67,14 @@ Shader "CT/VolumeProjector3D_Local"
 
                 VertexPositionInputs vpi = GetVertexPositionInputs(IN.positionOS.xyz);
                 OUT.positionHCS = vpi.positionCS;
-                OUT.posOS = IN.positionOS.xyz;      // object-space position
+                OUT.posOS = IN.positionOS.xyz;
                 OUT.nOS   = IN.normalOS;
                 return OUT;
             }
 
             float SampleLocal(float3 posOS)
             {
-                float3 uvw = mul(_ObjectToVolume, float4(posOS,1)).xyz; // [0,1]^3
+                float3 uvw = mul(_ObjectToVolume, float4(posOS,1)).xyz;
                 uvw = saturate(uvw);
                 return SAMPLE_TEXTURE3D(_VolumeTex, sampler_VolumeTex, uvw).r;
             }
@@ -101,14 +95,19 @@ Shader "CT/VolumeProjector3D_Local"
             {
                 float v = (_UseTriplanar > 0.5) ? TriplanarLocal(IN.posOS, IN.nOS)
                                                 : SampleLocal(IN.posOS);
+
+                // Window/contrast → [0..1]
                 v = saturate((v - _ClampMin) / max(_ClampMax - _ClampMin, 1e-5));
                 v = pow(v * _Intensity, _Gamma);
-                float3 overlay = lerp(_BaseColor.rgb, v.xxx, _Opacity);
-                return half4(overlay, 1.0);
+
+                // Optional hard cut (makes the surface “solid” by removing near-zero voxels)
+                if (_AlphaClip > 0.5 && v < _Cutoff) discard;
+
+                // Fully opaque (no blending)
+                float3 rgb = lerp(_BaseColor.rgb, v.xxx, 1.0);
+                return half4(rgb, 1.0);
             }
             ENDHLSL
         }
     }
 }
-
-
