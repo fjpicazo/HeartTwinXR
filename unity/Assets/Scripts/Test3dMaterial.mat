@@ -21,7 +21,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Test3dMaterial
-  m_Shader: {fileID: 4800000, guid: 68f69f2cc5a38e24cae9091645b899c3, type: 3}
+  m_Shader: {fileID: 4800000, guid: 2df277aea740682488d64c6e24184f9c, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
