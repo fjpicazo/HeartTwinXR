@@ -21,13 +21,19 @@ public class OrganLibraryManager : MonoBehaviour
     [Header("Object Controller")]
     public CTObjectManager objectManager;
 
+    [Header("CT Volume Projector")]
+    public Material projectorMaterialAsset; // <- assign your CT/VolumeProjector3D_* material
+
     private OrganLibraryData currentLibrary;
 
-    // 🧠 Track what has been spawned using unique identifiers
-    private Dictionary<(string group, string part), int> spawnedIDs = new Dictionary<(string group, string part), int>();
+    // Track spawned parts by (group, part) -> objectId
+    private readonly Dictionary<(string group, string part), int> spawnedIDs = new();
 
-    // 📋 Keep quick access to UI buttons for synchronization
-    private Dictionary<(string group, string part), Button> partButtons = new Dictionary<(string group, string part), Button>();
+    // Buttons for quick color sync
+    private readonly Dictionary<(string group, string part), Button> partButtons = new();
+
+    // One CT applicator per ORGAN GROUP (i.e., per scan folder)
+    private readonly Dictionary<string, CT3DMaterialApplicator> ctAppsByGroup = new();
 
     void Start()
     {
@@ -42,7 +48,7 @@ public class OrganLibraryManager : MonoBehaviour
     }
 
     // ---------------------------------------------------------------------
-    // 🎨 Helper - Button Color
+    // 🎨 UI helpers
     // ---------------------------------------------------------------------
     private void SetButtonColor(Button button, bool isActive)
     {
@@ -62,9 +68,9 @@ public class OrganLibraryManager : MonoBehaviour
     // ---------------------------------------------------------------------
     public void PopulateUI(OrganLibraryData library)
     {
+        // Clear UI
         foreach (Transform child in dynamicContentContainer)
             Destroy(child.gameObject);
-
         partButtons.Clear();
 
         currentLibrary = library;
@@ -86,6 +92,26 @@ public class OrganLibraryManager : MonoBehaviour
     }
 
     // ---------------------------------------------------------------------
+    // 🔹 “My Models” section (runtime-loaded library)
+    // ---------------------------------------------------------------------
+    public void PopulateUIFromRuntimeLoadDirect()
+    {
+        foreach (Transform child in dynamicContentContainer)
+            Destroy(child.gameObject);
+        partButtons.Clear();
+
+        RuntimeCtScanLoader loader = FindObjectOfType<RuntimeCtScanLoader>();
+        if (loader == null || loader.runtimeLibrary == null || loader.runtimeLibrary.organs == null)
+        {
+            Debug.LogWarning("⚠️ No runtime organ library found — load a CT model folder first.");
+            return;
+        }
+
+        Debug.Log($"📚 Populating 'My Models' with {loader.runtimeLibrary.organs.Count} runtime groups...");
+        PopulateUI(loader.runtimeLibrary);
+    }
+
+    // ---------------------------------------------------------------------
     // 📦 Expand Organ Group
     // ---------------------------------------------------------------------
     void ExpandOrganGroup(OrganGroupData organGroup)
@@ -101,7 +127,7 @@ public class OrganLibraryManager : MonoBehaviour
         if (fullLabel != null) fullLabel.text = organGroup.organName + " (Full Model)";
 
         Button fullButton = fullButtonGO.GetComponent<Button>();
-        bool isFullActive = spawnedIDs.ContainsKey((organGroup.organName, "_FULL_"));
+        bool isFullActive = GroupHasAnySpawned(organGroup.organName);
         SetButtonColor(fullButton, isFullActive);
 
         fullButton.onClick.AddListener(() =>
@@ -130,70 +156,58 @@ public class OrganLibraryManager : MonoBehaviour
     }
 
     // ---------------------------------------------------------------------
-    // 🧩 TOGGLE: Full Organ
+    // 🧩 TOGGLE: Full Organ (spawn/delete whole section)
     // ---------------------------------------------------------------------
     void ToggleFullOrgan(OrganGroupData organGroup, Button button)
     {
-        var fullKey = (organGroup.organName, "_FULL_");
+        string group = organGroup.organName;
+        var fullKey = (group, "_FULL_");
 
         // If currently active → delete everything
-        if (spawnedIDs.ContainsKey(fullKey))
+        if (GroupHasAnySpawned(group))
         {
-            foreach (var pair in new Dictionary<(string, string), int>(spawnedIDs))
-            {
-                if (pair.Key.Item1 == organGroup.organName)
-                {
-                    objectManager.RemoveCTObject(pair.Value);
-                    spawnedIDs.Remove(pair.Key);
+            // Remove all parts for this group
+            var keysToRemove = new List<(string,string)>();
+            foreach (var kv in spawnedIDs)
+                if (kv.Key.Item1 == group) keysToRemove.Add(kv.Key);
 
-                    if (partButtons.TryGetValue(pair.Key, out Button partBtn))
-                        SetButtonColor(partBtn, false);
-                }
+            foreach (var key in keysToRemove)
+            {
+                objectManager.RemoveCTObject(spawnedIDs[key]);
+                spawnedIDs.Remove(key);
+
+                if (partButtons.TryGetValue(key, out var partBtn))
+                    SetButtonColor(partBtn, false);
             }
 
             SetButtonColor(button, false);
-            Debug.Log($"🗑️ Deleted full organ: {organGroup.organName}");
+            Debug.Log($"🗑️ Unloaded organ group: {group}");
 
-            // ✅ NEW: remove classifier panel when group becomes empty
+            // Tear down classifier UI and CT applicator
             RemoveResultsForGroup(organGroup);
+            DisposeCtApplicatorForGroup(group);
 
             return;
         }
 
-        // Otherwise → spawn only missing parts
+        // Otherwise → spawn all parts (missing ones)
         bool allSpawned = true;
-
         foreach (OrganPartData part in organGroup.parts)
         {
-            var partKey = (organGroup.organName, part.organPartName);
+            var partKey = (group, part.organPartName);
             if (spawnedIDs.ContainsKey(partKey))
                 continue;
 
-            if (part.organPartPrefab == null && string.IsNullOrEmpty(part.filePath))
-            {
-                Debug.LogWarning($"⚠️ Missing prefab or file path for {organGroup.organName}/{part.organPartName}");
-                allSpawned = false;
-                continue;
-            }
-
-            int id = -1;
-
-            if (!string.IsNullOrEmpty(part.filePath))
-            {
-                RuntimeCtScanLoader loader = FindObjectOfType<RuntimeCtScanLoader>();
-                if (loader != null)
-                    id = loader.LoadCtModel(part.filePath);
-            }
-            else if (part.organPartPrefab != null)
-            {
-                id = objectManager.SpawnCTPrefab(part.organPartPrefab, part.organPartName);
-            }
-
+            int id = SpawnPart(organGroup, part);
             if (id != -1)
             {
                 spawnedIDs[partKey] = id;
-                if (partButtons.TryGetValue(partKey, out Button partBtn))
+                if (partButtons.TryGetValue(partKey, out var partBtn))
                     SetButtonColor(partBtn, true);
+
+                // Ensure CT applicator exists for this group (once we know the folder)
+                EnsureCtApplicatorForGroup(organGroup);
+
             }
             else
             {
@@ -205,116 +219,158 @@ public class OrganLibraryManager : MonoBehaviour
         {
             spawnedIDs[fullKey] = -1;
             SetButtonColor(button, true);
-            Debug.Log($"✅ Fully spawned organ group: {organGroup.organName}");
-            ShowToast($"{organGroup.organName} loaded.", 2.5f);
-
-            // ✅ NEW: show classifier panel if that folder has results
+            Debug.Log($"✅ Fully loaded organ group: {group}");
+            ShowToast($"{group} loaded.", 2.5f);
             ShowResultsForGroupIfPresent(organGroup);
         }
         else
         {
             SetButtonColor(button, false);
-            Debug.Log($"🟡 Partially spawned organ group: {organGroup.organName}");
-            ShowToast($"{organGroup.organName} partially loaded. Check console.", 3f);
+            Debug.Log($"🟡 Partially loaded organ group: {group}");
+            ShowToast($"{group} partially loaded. Check console.", 3f);
         }
     }
-
-
 
     // ---------------------------------------------------------------------
     // 🧩 TOGGLE: Individual Organ Part
     // ---------------------------------------------------------------------
     void ToggleOrganPart(OrganGroupData organGroup, OrganPartData part, Button button)
     {
-        var key = (organGroup.organName, part.organPartName);
+        string group = organGroup.organName;
+        var key = (group, part.organPartName);
 
-        // --- Delete existing
+        // Delete existing
         if (spawnedIDs.ContainsKey(key))
         {
             objectManager.RemoveCTObject(spawnedIDs[key]);
             spawnedIDs.Remove(key);
             SetButtonColor(button, false);
-            Debug.Log($"🗑️ Removed part: {organGroup.organName}/{part.organPartName}");
+            Debug.Log($"🗑️ Removed part: {group}/{part.organPartName}");
 
-            // ✅ NEW: if no parts remain for this group, remove panel
-            if (!GroupHasAnySpawned(organGroup.organName))
+            // If group is now empty → tear down UI + CT applicator
+            if (!GroupHasAnySpawned(group))
             {
                 RemoveResultsForGroup(organGroup);
+                DisposeCtApplicatorForGroup(group);
+                Debug.Log($"🧹 Group now empty → disposed CT applicator for: {group}");
             }
             return;
         }
 
-        // --- Spawn new
-        bool hadAnyBefore = GroupHasAnySpawned(organGroup.organName); // ✅ NEW
+        // Spawn new
+        bool hadAnyBefore = GroupHasAnySpawned(group);
 
-        int newID = -1;
+        int newID = SpawnPart(organGroup, part);
+        if (newID == -1) return;
 
+        spawnedIDs[key] = newID;
+        SetButtonColor(button, true);
+        Debug.Log($"✅ Spawned part: {group}/{part.organPartName}");
+        ShowToast($"{part.organPartName} loaded.", 2f);
+
+        // Ensure CT applicator for this group
+        EnsureCtApplicatorForGroup(organGroup);
+ 
+
+        // If first in group → show results panel
+        if (!hadAnyBefore)
+            ShowResultsForGroupIfPresent(organGroup);
+    }
+
+    // ---------------------------------------------------------------------
+    // 🧪 Spawning helper
+    // ---------------------------------------------------------------------
+    private int SpawnPart(OrganGroupData organGroup, OrganPartData part)
+    {
+        string group  = organGroup.organName;
+        string folder = TryGetFolderPathForGroup(organGroup); // null for prefab-only groups
+
+        // Runtime OBJ path
         if (!string.IsNullOrEmpty(part.filePath))
         {
-            RuntimeCtScanLoader loader = FindObjectOfType<RuntimeCtScanLoader>();
-            if (loader != null)
-            {
-                newID = loader.LoadCtModel(part.filePath);
-            }
-            else
-            {
-                Debug.LogError("❌ Could not find RuntimeCtScanLoader in scene!");
-                return;
-            }
-        }
-        else if (part.organPartPrefab != null)
-        {
-            newID = objectManager.SpawnCTPrefab(part.organPartPrefab, part.organPartName);
-        }
-        else
-        {
-            Debug.LogWarning($"⚠️ No prefab or file path for {organGroup.organName}/{part.organPartName}");
-            return;
+            var loader = FindObjectOfType<RuntimeCtScanLoader>();
+            if (!loader) { Debug.LogError("❌ RuntimeCtScanLoader not found"); return -1; }
+
+            // Your loader should return the spawned object ID (or you can map from GameObject).
+            int id = loader.LoadCtModel(part.filePath);
+  
+            return id;
         }
 
-        if (newID != -1)
-        {
-            spawnedIDs[key] = newID;
-            SetButtonColor(button, true);
-            Debug.Log($"✅ Spawned runtime organ part: {organGroup.organName}/{part.organPartName}");
-            ShowToast($"{part.organPartName} loaded.", 2f);
+        // Prefab path (hand folder directly on spawn)
+        if (part.organPartPrefab)
+            return objectManager.SpawnCTPrefab(part.organPartPrefab, part.organPartName, folder);
 
-            // ✅ NEW: if this is the first spawned part for the group, show panel
-            if (!hadAnyBefore)
-            {
-                ShowResultsForGroupIfPresent(organGroup);
-            }
-        }
+        Debug.LogWarning($"⚠️ No prefab or file path for {group}/{part.organPartName}");
+        return -1;
     }
 
 
-
-    
-
     // ---------------------------------------------------------------------
-    // 🔹 My Models Section (unchanged)
+    // 🧊 CT Applicator lifecycle (per group)
     // ---------------------------------------------------------------------
-    public void PopulateUIFromRuntimeLoadDirect()
+    private CT3DMaterialApplicator EnsureCtApplicatorForGroup(OrganGroupData organGroup)
     {
-        // Clear any old buttons
-        foreach (Transform child in dynamicContentContainer)
-            Destroy(child.gameObject);
+        string group = organGroup.organName;
+        if (ctAppsByGroup.ContainsKey(group)) return ctAppsByGroup[group];
 
-        // 🔍 Find the loader that built the runtime organ library
-        RuntimeCtScanLoader loader = FindObjectOfType<RuntimeCtScanLoader>();
-
-        if (loader == null || loader.runtimeLibrary == null || loader.runtimeLibrary.organs == null)
+        string folder = TryGetFolderPathForGroup(organGroup);
+        if (string.IsNullOrEmpty(folder))
         {
-            Debug.LogWarning("⚠️ No runtime organ library found — load a CT model folder first.");
-            return;
+            Debug.Log($"[CT] No folder for group '{group}' (likely prefabs only) — skipping CT applicator.");
+            return null;
         }
 
-        Debug.Log($"📚 Populating 'My Models' with {loader.runtimeLibrary.organs.Count} runtime organ groups...");
+        string meta = Path.Combine(folder, "ct_volume.json");
+        string raw  = Path.Combine(folder, "ct_volume.bytes");
+        if (!File.Exists(meta) || !File.Exists(raw))
+        {
+            Debug.Log($"[CT] Missing ct_volume files in '{folder}' — skipping CT applicator for '{group}'.");
+            return null;
+        }
 
-        // Just reuse the same UI logic for normal libraries
-        PopulateUI(loader.runtimeLibrary);
+        if (!projectorMaterialAsset)
+        {
+            Debug.LogWarning($"[CT] projectorMaterialAsset not set — cannot create applicator for '{group}'.");
+            return null;
+        }
+
+        var go = new GameObject($"CT3D_{group}");
+        var app = go.AddComponent<CT3DMaterialApplicator>();
+        if (!app.Initialize(projectorMaterialAsset, folder))
+        {
+            Debug.LogError($"[CT] Failed to initialize applicator for '{group}'.");
+            Destroy(go);
+            return null;
+        }
+
+        ctAppsByGroup[group] = app;
+        Debug.Log($"🧩 CT applicator created for group '{group}' (folder: {folder}).");
+        return app;
     }
 
+    private void DisposeCtApplicatorForGroup(string group)
+    {
+        if (ctAppsByGroup.TryGetValue(group, out var app) && app)
+        {
+            Destroy(app.gameObject);
+        }
+        ctAppsByGroup.Remove(group);
+    }
+
+    // Optionally call this if you ever hard-reset everything
+    private void DisposeAllCtApplicators()
+    {
+        foreach (var kv in ctAppsByGroup)
+            if (kv.Value) Destroy(kv.Value.gameObject);
+        ctAppsByGroup.Clear();
+    }
+
+
+
+    // ---------------------------------------------------------------------
+    // 🔹 Helpers
+    // ---------------------------------------------------------------------
     private static void ShowToast(string message, float seconds)
     {
         var toast = ToastNotificationController.Instance;
@@ -322,18 +378,16 @@ public class OrganLibraryManager : MonoBehaviour
             toast.ShowToast(message, seconds);
     }
 
-    // Add inside OrganLibraryManager class
-
-private bool GroupHasAnySpawned(string groupName)
-{
-    foreach (var kv in spawnedIDs)
-        if (kv.Key.Item1 == groupName) return true;
-    return false;
-}
+    private bool GroupHasAnySpawned(string groupName)
+    {
+        foreach (var kv in spawnedIDs)
+            if (kv.Key.Item1 == groupName) return true;
+        return false;
+    }
 
     private string TryGetFolderPathForGroup(OrganGroupData organGroup)
     {
-        // Prefer any runtime-loaded file path; they all share the same folder
+        // Prefer any runtime-loaded file path; all parts should share the same folder
         foreach (var p in organGroup.parts)
             if (!string.IsNullOrEmpty(p.filePath))
                 return Path.GetDirectoryName(p.filePath);
@@ -343,7 +397,7 @@ private bool GroupHasAnySpawned(string groupName)
     private void ShowResultsForGroupIfPresent(OrganGroupData organGroup)
     {
         string folderPath = TryGetFolderPathForGroup(organGroup);
-        if (string.IsNullOrEmpty(folderPath)) return; // nothing to read
+        if (string.IsNullOrEmpty(folderPath)) return;
 
         var loader = FindObjectOfType<RuntimeCtScanLoader>();
         loader?.ShowFolderResultsIfAny(folderPath, organGroup.organName);
