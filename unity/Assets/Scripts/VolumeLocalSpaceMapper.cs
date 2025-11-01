@@ -1,97 +1,65 @@
-
 using UnityEngine;
 
-public class VolumeLocalSpaceMapper : MonoBehaviour
+/// Compute one World→Volume mapping for a CT root and push it to a shared material.
+/// Call Initialize(...) once after all meshes are spawned and positioned.
+public class VolumeWorldSpaceMapperSimple : MonoBehaviour
 {
-    [Header("Root containing ALL segmented parts from one scan")]
-    public Transform ctRoot;
+    public Matrix4x4 WorldToVolume { get; private set; }
 
-    [Header("Projector material (CT/VolumeProjector3D_Local)")]
-    public Material projectorMaterial;
-
-    [Header("Shader property names")]
-    public string objectToVolumeProp = "_ObjectToVolume";
-
-    public Matrix4x4 ObjectToVolume { get; private set; }
-
-    private Vector3 ctMin, ctMax, ctSize;
-
-    void Start()
+    /// <summary>
+    /// Compute union AABB in world space over all children of ctRoot,
+    /// build uvw = (posWS - min) / size, and set on projectorMaterial.
+    /// </summary>
+    public bool Initialize(Transform ctRoot, Material projectorMaterial, string worldToVolProp = "_WorldToVolume")
     {
         if (!ctRoot || !projectorMaterial)
         {
-            Debug.LogError("VolumeLocalSpaceMapper: assign ctRoot + projectorMaterial.");
-            enabled = false; return;
+            Debug.LogError("[VolumeWorldSpaceMapperSimple] ctRoot and projectorMaterial are required.");
+            return false;
         }
 
-        ComputeCTBounds();
-        BuildMapping();
-        ApplyToChildren();
+        if (!TryComputeWorldAABB(ctRoot, out Bounds worldAabb))
+        {
+            Debug.LogError("[VolumeWorldSpaceMapperSimple] Could not compute world AABB (no renderers?).");
+            return false;
+        }
+
+        Vector3 min = worldAabb.min;
+        Vector3 size = worldAabb.size;
+
+        // Guard against degenerate axes
+        size.x = Mathf.Max(size.x, 1e-6f);
+        size.y = Mathf.Max(size.y, 1e-6f);
+        size.z = Mathf.Max(size.z, 1e-6f);
+
+        // uvw = (posWS - min) / size
+        var S = Matrix4x4.Scale(new Vector3(1f / size.x, 1f / size.y, 1f / size.z));
+        var T = Matrix4x4.Translate(-min);
+        WorldToVolume = S * T;
+
+        projectorMaterial.SetMatrix(worldToVolProp, WorldToVolume);
+        return true;
     }
 
-    void ComputeCTBounds()
+    private bool TryComputeWorldAABB(Transform root, out Bounds aabb)
     {
-        bool first = true;
-        foreach (var mf in ctRoot.GetComponentsInChildren<MeshFilter>(true))
+        aabb = new Bounds();
+        bool hasAny = false;
+
+        var renderers = root.GetComponentsInChildren<Renderer>(true);
+        foreach (var r in renderers)
         {
-            if (!mf.sharedMesh) continue;
-            var b = mf.sharedMesh.bounds; // object-space bounds
-            if (first)
+            // Renderer.bounds is already in world space and includes all submeshes
+            if (!hasAny)
             {
-                ctMin = b.min; ctMax = b.max; first = false;
+                aabb = r.bounds;
+                hasAny = true;
             }
             else
             {
-                ctMin = Vector3.Min(ctMin, b.min);
-                ctMax = Vector3.Max(ctMax, b.max);
+                aabb.Encapsulate(r.bounds);
             }
         }
-        ctSize = ctMax - ctMin;
-        ctSize.x = Mathf.Max(ctSize.x, 1e-6f);
-        ctSize.y = Mathf.Max(ctSize.y, 1e-6f);
-        ctSize.z = Mathf.Max(ctSize.z, 1e-6f);
-
-        Debug.Log($"[VolumeLocalSpaceMapper] CT bounds local: min={ctMin} max={ctMax} size={ctSize}");
-    }
-
-    void BuildMapping()
-    {
-        Vector3 invSize = new Vector3(
-            1f / Mathf.Max(ctSize.x, 1e-6f),
-            1f / Mathf.Max(ctSize.y, 1e-6f),
-            1f / Mathf.Max(ctSize.z, 1e-6f)
-        );
-        Matrix4x4 S = Matrix4x4.Scale(invSize);
-        Matrix4x4 T = Matrix4x4.Translate(-ctMin);
-        ObjectToVolume = S * T; // uvw = (posOS - ctMin)/ctSize
-    }
-
-    void ApplyToChildren()
-    {
-        var rends = ctRoot.GetComponentsInChildren<Renderer>(true);
-        int count = 0;
-        foreach (var r in rends)
-        {
-            if (!r) continue;
-
-            // Apply/ensure projector material (replace; or add as 2nd slot if desired)
-            r.sharedMaterial = projectorMaterial;
-
-            // If a per-renderer override exists, let it handle the matrix
-            var ov = r.GetComponent<VolumeLocalSpaceOverride>();
-            if (ov)
-            {
-                ov.Apply(ObjectToVolume, objectToVolumeProp);
-                count++;
-                continue;
-            }
-
-            var mpb = new MaterialPropertyBlock();
-            r.GetPropertyBlock(mpb);
-            mpb.SetMatrix(objectToVolumeProp, ObjectToVolume);
-            r.SetPropertyBlock(mpb);
-            count++;
-        }
-        Debug.Log($"[VolumeLocalSpaceMapper] Applied _ObjectToVolume to {count} renderers.");
+        return hasAny;
     }
 }
