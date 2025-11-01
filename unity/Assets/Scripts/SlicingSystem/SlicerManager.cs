@@ -32,7 +32,7 @@ public class SlicerManager : MonoBehaviour
 
     // === Volume shader wiring (OBJECT-LOCKED) ===
     [Header("Volume Rendering (Object-Locked)")]
-    public VolumeTextureLoader volumeSource;        // Loader that builds Texture3D + worldToVolume
+
     public Material volumeMaterialTemplate;         // Material using "CT/VolumeSurfaceURP"
     public Vector2 windowLevel = new Vector2(2000, 1200);
     public bool previewClipWhileSlicing = true;     // Optional: broadcast live clip plane during selection
@@ -351,11 +351,7 @@ public class SlicerManager : MonoBehaviour
     // Ensure the volume material is present and capture an OBJECT-LOCKED mapping for all renderers under 'go'
     void ApplyObjectLockedVolume(GameObject go)
     {
-        if (!go || volumeSource == null || volumeSource.volumeTex == null)
-        {
-            Debug.LogWarning("ApplyObjectLockedVolume: missing target or volumeSource/texture.");
-            return;
-        }
+       
 
         var renderers = go.GetComponentsInChildren<Renderer>(true);
         foreach (var r in renderers)
@@ -380,14 +376,12 @@ public class SlicerManager : MonoBehaviour
             }
 
             // Capture mapping at slice time: Object→World (now) then World→Volume
-            Matrix4x4 objToWorldAtSlice = r.transform.localToWorldMatrix;
-            Matrix4x4 objectToVolume = volumeSource.worldToVolume * objToWorldAtSlice;
+
 
             // Push MPB
             var mpb = new MaterialPropertyBlock();
             r.GetPropertyBlock(mpb);
-            mpb.SetTexture("_VolumeTex", volumeSource.volumeTex);
-            mpb.SetMatrix("_ObjectToVolume", objectToVolume);
+
             mpb.SetFloat("_LockToObject", 1.0f); // stick to object
             mpb.SetVector("_WindowLevel", new Vector4(windowLevel.x, windowLevel.y, 0, 0));
             // Pieces usually don't need the global clip; leave off (0,0,0,0). Add if desired.
