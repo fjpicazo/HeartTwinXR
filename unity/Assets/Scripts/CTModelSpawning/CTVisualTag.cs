@@ -1,16 +1,31 @@
 using UnityEngine;
 
 public class CTVisualTag : MonoBehaviour
-{   
+{
+    // The Renderer whose materials we want to manage.
     public Renderer targetRenderer;
+    // Saved snapshot of sharedMaterials.
     public Material[] savedSharedMaterials;
-
+    // Reference to the specific CT3DMaterialApplicator that holds the CT scan data for this specific object if it has one.
+    public CT3DMaterialApplicator CTMaterialApplicator;
     void Awake()
     {
         if (targetRenderer == null)
             targetRenderer = GetComponentInChildren<Renderer>(true);
     }
 
+    public void ApplyCT()
+    {
+        if (CTMaterialApplicator != null)
+        {
+            CTMaterialApplicator.ApplyToObject(this.gameObject);
+        }
+    }
+
+    public void ApplyCTMaterialApplicator(CT3DMaterialApplicator applicator)
+    {
+        CTMaterialApplicator = applicator;
+    }
 
     // Save current sharedMaterials (all sub-material slots) without instantiating.
     public void SaveMaterials()
