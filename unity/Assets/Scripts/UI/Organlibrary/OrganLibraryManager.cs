@@ -1,3 +1,4 @@
+// ======================= OrganLibraryManager.cs =======================
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
@@ -21,9 +22,6 @@ public class OrganLibraryManager : MonoBehaviour
     [Header("Object Controller")]
     public CTObjectManager objectManager;
 
-    [Header("CT Volume Projector")]
-    public Material projectorMaterialAsset; // <- assign your CT/VolumeProjector3D_* material
-
     private OrganLibraryData currentLibrary;
 
     // Track spawned parts by (group, part) -> objectId
@@ -31,9 +29,6 @@ public class OrganLibraryManager : MonoBehaviour
 
     // Buttons for quick color sync
     private readonly Dictionary<(string group, string part), Button> partButtons = new();
-
-    // One CT applicator per ORGAN GROUP (i.e., per scan folder)
-    private readonly Dictionary<string, CT3DMaterialApplicator> ctAppsByGroup = new();
 
     void Start()
     {
@@ -183,10 +178,8 @@ public class OrganLibraryManager : MonoBehaviour
             SetButtonColor(button, false);
             Debug.Log($"🗑️ Unloaded organ group: {group}");
 
-            // Tear down classifier UI and CT applicator
+            // Results UI stays (or clear if you want)
             RemoveResultsForGroup(organGroup);
-            DisposeCtApplicatorForGroup(group);
-
             return;
         }
 
@@ -204,10 +197,6 @@ public class OrganLibraryManager : MonoBehaviour
                 spawnedIDs[partKey] = id;
                 if (partButtons.TryGetValue(partKey, out var partBtn))
                     SetButtonColor(partBtn, true);
-
-                // Ensure CT applicator exists for this group (once we know the folder)
-                EnsureCtApplicatorForGroup(organGroup);
-
             }
             else
             {
@@ -247,12 +236,11 @@ public class OrganLibraryManager : MonoBehaviour
             SetButtonColor(button, false);
             Debug.Log($"🗑️ Removed part: {group}/{part.organPartName}");
 
-            // If group is now empty → tear down UI + CT applicator
+            // If group is now empty → tear down results (no material-applicator logic here)
             if (!GroupHasAnySpawned(group))
             {
                 RemoveResultsForGroup(organGroup);
-                DisposeCtApplicatorForGroup(group);
-                Debug.Log($"🧹 Group now empty → disposed CT applicator for: {group}");
+                Debug.Log($"🧹 Group now empty: {group}");
             }
             return;
         }
@@ -268,11 +256,7 @@ public class OrganLibraryManager : MonoBehaviour
         Debug.Log($"✅ Spawned part: {group}/{part.organPartName}");
         ShowToast($"{part.organPartName} loaded.", 2f);
 
-        // Ensure CT applicator for this group
-        EnsureCtApplicatorForGroup(organGroup);
- 
-
-        // If first in group → show results panel
+        // If first in group → show results panel (optional)
         if (!hadAnyBefore)
             ShowResultsForGroupIfPresent(organGroup);
     }
@@ -293,80 +277,16 @@ public class OrganLibraryManager : MonoBehaviour
 
             // Your loader should return the spawned object ID (or you can map from GameObject).
             int id = loader.LoadCtModel(part.filePath);
-  
             return id;
         }
 
-        // Prefab path (hand folder directly on spawn)
+        // Prefab path (pass folder to CTObjectManager for path bookkeeping)
         if (part.organPartPrefab)
             return objectManager.SpawnCTPrefab(part.organPartPrefab, part.organPartName, folder);
 
         Debug.LogWarning($"⚠️ No prefab or file path for {group}/{part.organPartName}");
         return -1;
     }
-
-
-    // ---------------------------------------------------------------------
-    // 🧊 CT Applicator lifecycle (per group)
-    // ---------------------------------------------------------------------
-    private CT3DMaterialApplicator EnsureCtApplicatorForGroup(OrganGroupData organGroup)
-    {
-        string group = organGroup.organName;
-        if (ctAppsByGroup.ContainsKey(group)) return ctAppsByGroup[group];
-
-        string folder = TryGetFolderPathForGroup(organGroup);
-        if (string.IsNullOrEmpty(folder))
-        {
-            Debug.Log($"[CT] No folder for group '{group}' (likely prefabs only) — skipping CT applicator.");
-            return null;
-        }
-
-        string meta = Path.Combine(folder, "ct_volume.json");
-        string raw  = Path.Combine(folder, "ct_volume.bytes");
-        if (!File.Exists(meta) || !File.Exists(raw))
-        {
-            Debug.Log($"[CT] Missing ct_volume files in '{folder}' — skipping CT applicator for '{group}'.");
-            return null;
-        }
-
-        if (!projectorMaterialAsset)
-        {
-            Debug.LogWarning($"[CT] projectorMaterialAsset not set — cannot create applicator for '{group}'.");
-            return null;
-        }
-
-        var go = new GameObject($"CT3D_{group}");
-        var app = go.AddComponent<CT3DMaterialApplicator>();
-        if (!app.Initialize(projectorMaterialAsset, folder))
-        {
-            Debug.LogError($"[CT] Failed to initialize applicator for '{group}'.");
-            Destroy(go);
-            return null;
-        }
-
-        ctAppsByGroup[group] = app;
-        Debug.Log($"🧩 CT applicator created for group '{group}' (folder: {folder}).");
-        return app;
-    }
-
-    private void DisposeCtApplicatorForGroup(string group)
-    {
-        if (ctAppsByGroup.TryGetValue(group, out var app) && app)
-        {
-            Destroy(app.gameObject);
-        }
-        ctAppsByGroup.Remove(group);
-    }
-
-    // Optionally call this if you ever hard-reset everything
-    private void DisposeAllCtApplicators()
-    {
-        foreach (var kv in ctAppsByGroup)
-            if (kv.Value) Destroy(kv.Value.gameObject);
-        ctAppsByGroup.Clear();
-    }
-
-
 
     // ---------------------------------------------------------------------
     // 🔹 Helpers
@@ -391,7 +311,7 @@ public class OrganLibraryManager : MonoBehaviour
         foreach (var p in organGroup.parts)
             if (!string.IsNullOrEmpty(p.filePath))
                 return Path.GetDirectoryName(p.filePath);
-        return null; // preloaded prefabs only
+        return organGroup.organName; // preloaded prefabs only
     }
 
     private void ShowResultsForGroupIfPresent(OrganGroupData organGroup)

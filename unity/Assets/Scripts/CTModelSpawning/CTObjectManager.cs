@@ -1,3 +1,4 @@
+// ======================= CTObjectManager.cs =======================
 using UnityEngine;
 using System.Collections.Generic;
 
@@ -72,14 +73,13 @@ public class CTObjectManager : MonoBehaviour
         int parentId = GetIdByObject(parent);
         if (parentId != -1)
         {
-            // Bookkeeping for children
             if (!idToChildren.ContainsKey(parentId))
                 idToChildren[parentId] = new List<GameObject>();
             idToChildren[parentId].Add(obj);
         }
-
-        // No path binding here; pass path explicitly via RegisterCTObjectChild if needed.
-        RegisterCTObjectChild(obj, parent, null);
+        // Register as child with same path as parent
+        objectIdToPath.TryGetValue(parentId, out var parentPath);
+        RegisterCTObjectChild(obj, parent, parentPath);
         return obj;
     }
 
@@ -95,12 +95,12 @@ public class CTObjectManager : MonoBehaviour
         );
         obj.name = name;
 
-        // Ensure RenderChild + Components (robust against MissingComponentException)
+        // Ensure RenderChild + Components
         Transform renderChild = GetOrCreateImmediateChild(obj.transform, "RenderChild");
         var mf = Ensure<MeshFilter>(renderChild.gameObject);
         var mr = Ensure<MeshRenderer>(renderChild.gameObject);
 
-        // Assign mesh AFTER ensuring MF exists
+        // Assign mesh
         mf.sharedMesh = mesh;
 
         // Materials
@@ -141,13 +141,10 @@ public class CTObjectManager : MonoBehaviour
     // REGISTRATION (bind only if a non-empty path is provided)
     // ======================================================================
 
-    public void RegisterCTObject(GameObject obj, string ctPathOrFolder = null)
+    public void RegisterCTObject(GameObject obj, string ctPathOrFolder)
     {
         int id = EnsureId(obj);
-
-        // Only bind if provided (no fallback)
-        if (!string.IsNullOrEmpty(ctPathOrFolder))
-            BindCtPathToObject(id, ctPathOrFolder);
+        BindCtPathToObject(id, ctPathOrFolder);
 
         // UI row (original/root object)
         var holder = obj.GetComponent<CTRowHolder>() ?? obj.AddComponent<CTRowHolder>();
@@ -155,16 +152,14 @@ public class CTObjectManager : MonoBehaviour
         holder.uiSubMenu = opacityUIManager ? opacityUIManager.CreateOriginalRow(obj.transform) : null;
 
         heartBeatController?.AttachOrConfigure(obj);
-        materialManager?.RegisterObject(obj);
+        materialManager?.RegisterObject(obj, objectIdToPath[id]);
+        Debug.Log(objectIdToPath);
     }
 
-    public void RegisterCTObjectChild(GameObject obj, GameObject parent, string ctPathOrFolder = null)
+    public void RegisterCTObjectChild(GameObject obj, GameObject parent, string ctPathOrFolder)
     {
         int id = EnsureId(obj);
-
-        // Only bind if provided (no inheritance/fallback)
-        if (!string.IsNullOrEmpty(ctPathOrFolder))
-            BindCtPathToObject(id, ctPathOrFolder);
+        BindCtPathToObject(id, ctPathOrFolder);
 
         var holder = obj.GetComponent<CTRowHolder>() ?? obj.AddComponent<CTRowHolder>();
         holder.isOriginalObject = false;
@@ -176,7 +171,7 @@ public class CTObjectManager : MonoBehaviour
             opacityUIManager.CreateSubRow(obj.transform, holder.uiSubMenu.transform);
 
         heartBeatController?.AttachChildWithInheritance(obj, parent);
-        materialManager?.RegisterObject(obj);
+        materialManager?.RegisterObject(obj, objectIdToPath[id]);
     }
 
     private int EnsureId(GameObject obj)
@@ -190,15 +185,14 @@ public class CTObjectManager : MonoBehaviour
     // PATH / FOLDER BOOKKEEPING
     // ======================================================================
 
-    private void BindCtPathToObject(int id, string Path)
+    private void BindCtPathToObject(int id, string path)
     {
-        if (string.IsNullOrEmpty(Path)) return;
-        Path = Normalize(Path);
+        if (string.IsNullOrEmpty(path)) return;
+
 
         // If previously bound, decrement the old ref count
         if (objectIdToPath.TryGetValue(id, out var oldPath))
         {
-            oldPath = Normalize(oldPath);
             if (pathRefCounts.ContainsKey(oldPath))
             {
                 pathRefCounts[oldPath] = Mathf.Max(0, pathRefCounts[oldPath] - 1);
@@ -206,12 +200,12 @@ public class CTObjectManager : MonoBehaviour
             }
         }
 
-        objectIdToPath[id] = Path;
+        objectIdToPath[id] = path;
 
-        if (!pathRefCounts.ContainsKey(Path))
-            pathRefCounts[Path] = 0;
+        if (!pathRefCounts.ContainsKey(path))
+            pathRefCounts[path] = 0;
 
-        pathRefCounts[Path]++;
+        pathRefCounts[path]++;
     }
 
     public string GetCtPathForObject(int id)
@@ -219,13 +213,13 @@ public class CTObjectManager : MonoBehaviour
 
     public int GetCtPathRefCount(string pathOrFolder)
     {
-        string key = Normalize(pathOrFolder);
+        string key = pathOrFolder;
         return pathRefCounts.TryGetValue(key, out var n) ? n : 0;
     }
 
     public IReadOnlyList<int> GetObjectIdsForPath(string pathOrFolder)
     {
-        string key = Normalize(pathOrFolder);
+        string key = pathOrFolder;
         var list = new List<int>();
         foreach (var kv in objectIdToPath)
             if (kv.Value == key) list.Add(kv.Key);
@@ -248,11 +242,11 @@ public class CTObjectManager : MonoBehaviour
         if (objectIdToPath.TryGetValue(id, out string previous))
         {
             objectIdToPath.Remove(id);
-            string norm = Normalize(previous);
-            if (pathRefCounts.ContainsKey(norm))
+            
+            if (pathRefCounts.ContainsKey(previous))
             {
-                pathRefCounts[norm] = Mathf.Max(0, pathRefCounts[norm] - 1);
-                if (pathRefCounts[norm] == 0) pathRefCounts.Remove(norm);
+                pathRefCounts[previous] = Mathf.Max(0, pathRefCounts[previous] - 1);
+                if (pathRefCounts[previous] == 0) pathRefCounts.Remove(previous);
             }
         }
 
@@ -278,7 +272,7 @@ public class CTObjectManager : MonoBehaviour
         {
             if (holder.isOriginalObject)
                 opacityUIManager.DeleteOriginalRow(obj.transform);
-            // (Sub-row deletion is handled by your UI if needed)
+            // (Sub-row deletion handled by your UI if needed)
         }
 
         Destroy(obj);
@@ -298,11 +292,6 @@ public class CTObjectManager : MonoBehaviour
         return -1;
     }
 
-    private static string Normalize(string p) => p?.Replace('\\', '/').TrimEnd('/');
-
-    // ===================== HARDENED HELPERS =====================
-
-    // Find ONLY an immediate child by name; if missing, create it.
     private static Transform GetOrCreateImmediateChild(Transform parent, string childName)
     {
         Transform found = null;
@@ -321,7 +310,6 @@ public class CTObjectManager : MonoBehaviour
         return found;
     }
 
-    // Ensure component exists on GO and return it.
     private static T Ensure<T>(GameObject go) where T : Component
     {
         if (!go.TryGetComponent<T>(out var comp))

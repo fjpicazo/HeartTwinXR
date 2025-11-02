@@ -110,7 +110,7 @@ public class RuntimeCtScanLoader : MonoBehaviour
 
         Mesh mesh = mf.sharedMesh;
         string name = Path.GetFileNameWithoutExtension(filePath);
-        int id = CTObjectManager.Instance.SpawnCTObject(name, mesh, null, Path.GetFileName(filePath));
+        int id = CTObjectManager.Instance.SpawnCTObject(name, mesh, null, Path.GetDirectoryName(filePath));
 
         Destroy(imported);
         Debug.Log($"✅ Spawned runtime object: {name}");
