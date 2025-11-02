@@ -27,11 +27,11 @@ TAUBIN_ITERS      = 6
 # ===============================
 # 3D Texture Export Config
 # ===============================
-EXPORT_VOLUME_3DTEX   = True   # toggle the exporter on/off
-VOLUME_HU_MIN         = -1000  # HU window min used for normalization
-VOLUME_HU_MAX         =  2000  # HU window max used for normalization
-VOLUME_MAX_DIM        = 320    # downsample by striding so max(X,Y,Z) <= this (None = no downsample)
-VOLUME_FORMAT_R8      = True   # True=R8, False=RHalf (bytes writer below implements R8)
+EXPORT_VOLUME_3DTEX   = True    # toggle the exporter on/off
+VOLUME_HU_MIN         = -1000   # HU window min used for normalization
+VOLUME_HU_MAX         =  2000   # HU window max used for normalization
+VOLUME_MAX_DIM        = 320     # downsample by striding so max(X,Y,Z) <= this (None = no downsample)
+VOLUME_FORMAT_R8      = True    # True=R8, False=RHalf (bytes writer below implements R8)
 
 # ===============================
 # TotalSegmentator
@@ -40,6 +40,7 @@ def run_totalsegmentator(ct_path, task="heartchambers_highres", fast=False):
     print(f"🟢 Running TotalSegmentator task: {task}")
     seg_img = totalsegmentator(ct_path, output=None, task=task, fast=fast)
     print(f"✅ Segmentation done ({task})")
+    # Return data in original voxel space and the affine to map it to world space
     return seg_img.get_fdata(), seg_img.affine
 
 # ===============================
@@ -73,8 +74,11 @@ def unwrap_with_xatlas(mesh: trimesh.Trimesh):
 # ===============================
 def save_obj_with_uvs_only(mesh: trimesh.Trimesh, uvs, output_path, affine):
     if affine is not None:
+        # Vertices are in VOXEL space (i,j,k), apply affine to get WORLD space (x,y,z)
         verts_h = np.c_[mesh.vertices, np.ones((len(mesh.vertices), 1), dtype=np.float32)]
         mesh.vertices = (affine @ verts_h.T).T[:, :3].astype(np.float32)
+        
+        # Fix winding order if affine has negative determinant (flipped coordinate system)
         try:
             if np.linalg.det(affine[:3, :3]) < 0:
                 mesh.faces = mesh.faces[:, [0, 2, 1]]
@@ -164,6 +168,8 @@ def export_volume_3dtex(ct_path, output_dir,
     img = nib.load(ct_path)
     vol = img.get_fdata(dtype=np.float32)  # (Z,Y,X)
     spacing_zyx = img.header.get_zooms()[:3]  # (Z,Y,X) mm
+    
+    # *** Use the 'golden' affine from the segmentation task ***
     base_affine = img.affine if affine_override is None else affine_override
 
     # Downsample by stride to keep memory reasonable (simple striding)
@@ -188,7 +194,7 @@ def export_volume_3dtex(ct_path, output_dir,
     ct_min, ct_max = _compute_ct_bounds_from_affine(
         shape_xyz=shape_xyz,
         affine_4x4=base_affine,
-        stride_xyz=(sx, sy, sz)   # note stride order here is X,Y,Z
+        stride_xyz=(sx, sy, sz)    # note stride order here is X,Y,Z
     )
 
     raw_path  = os.path.join(output_dir, "ct_volume.bytes")
@@ -206,7 +212,7 @@ def export_volume_3dtex(ct_path, output_dir,
 
     meta = {
         "shape":   [int(shape_xyz[0]), int(shape_xyz[1]), int(shape_xyz[2])],  # (X,Y,Z)
-        "order":   "ZYX",               # how ct_volume.bytes is stored in memory
+        "order":   "ZYX",            # how ct_volume.bytes is stored in memory
         "spacing": [float(spacing_xyz[0]), float(spacing_xyz[1]), float(spacing_xyz[2])],  # mm
         "hu_min":  float(hu_min),
         "hu_max":  float(hu_max),
@@ -228,16 +234,20 @@ def export_volume_3dtex(ct_path, output_dir,
 
 # ===============================
 # Main — task selection
-#   - "heart"  -> only heartchambers_highres
-#   - "total"  -> ONLY total, include EVERYTHING (no filtering, no skips)
-#   - other    -> comma-separated list of tasks
+#    - "heart"  -> only heartchambers_highres
+#    - "total"  -> ONLY total, include EVERYTHING (no filtering, no skips)
+#    - other    -> comma-separated list of tasks
 # ===============================
 def main(ct_path, output_dir, segmentation_task="heart"):
     os.makedirs(output_dir, exist_ok=True)
 
-    # --- First: run one task to obtain the affine used for meshing ---
+    # --- First: run one task to obtain the single, consistent affine ---
+    # This affine will be used for ALL mesh exports and the 3D texture bounds
     first_task = "heartchambers_highres" if segmentation_task in ("heart", "total") else segmentation_task.split(",")[0].strip()
+    
+    print(f"--- Running first task '{first_task}' to establish coordinate system ---")
     seg_data_for_affine, affine_for_save = run_totalsegmentator(ct_path, task=first_task, fast=False)
+    print(f"--- Using affine from '{first_task}' for all exported files ---")
 
     # --- Export the 3D volume texture (once), using the SAME affine as meshes ---
     if EXPORT_VOLUME_3DTEX:
@@ -269,13 +279,16 @@ def main(ct_path, output_dir, segmentation_task="heart"):
         tasks_to_run = [t.strip() for t in str(segmentation_task).split(",") if t.strip()]
 
     processed_names = set()
-    seeded = {first_task}
+    seeded = {first_task} # We've already run this task
 
     def process_task(task, seg_data, affine):
+        # This function now receives the 'golden' affine_for_save for *all* tasks
         cmap = class_map.get(task, {})
         print(f"🧩 Using {len(cmap)} labels for task '{task}'")
 
-        spacing = np.abs(np.diag(affine))[:3]
+        # --- THIS WAS THE BUG ---
+        # spacing = np.abs(np.diag(affine))[:3] # <-- DO NOT USE SPACING HERE
+        # --- END BUG ---
 
         for label_id in np.unique(seg_data):
             if int(label_id) == 0:
@@ -306,10 +319,16 @@ def main(ct_path, output_dir, segmentation_task="heart"):
 
             try:
                 smoothed = gaussian_filter(mask.astype(np.float32), sigma=SMOOTH_SIGMA)
+                
+                # --- THIS IS THE FIX ---
+                # Run marching cubes on VOXEL INDICES (spacing=1,1,1)
                 verts, faces, _, _ = measure.marching_cubes(
-                    smoothed, level=0.5, spacing=spacing,
+                    smoothed, level=0.5, 
+                    spacing=(1.0, 1.0, 1.0), # <-- Generate verts in voxel space
                     step_size=MARCHING_STEP, allow_degenerate=False
                 )
+                # --- END FIX ---
+                
                 mesh = trimesh.Trimesh(vertices=verts, faces=faces, process=False)
 
                 if TAUBIN_OK and TAUBIN_ITERS > 0:
@@ -318,8 +337,11 @@ def main(ct_path, output_dir, segmentation_task="heart"):
                     except Exception as e:
                         print(f"⚠️ Taubin smoothing skipped: {e}")
 
+                # Unwrap the VOXEL-SPACE mesh
                 mesh_uv, uvs = unwrap_with_xatlas(mesh)
                 out_obj = os.path.join(output_dir, f"{label_name}.obj")
+                
+                # Save, passing the VOXEL-SPACE mesh and the AFFINE to transform it
                 save_obj_with_uvs_only(mesh_uv, uvs, out_obj, affine=affine)
 
                 processed_names.add(lname)
@@ -328,14 +350,22 @@ def main(ct_path, output_dir, segmentation_task="heart"):
                 print(f"❌ Failed to mesh {label_name}: {e}")
 
     # Process the first task results we already have
+    print(f"--- Processing task '{first_task}' (from initial run) ---")
     process_task(first_task, seg_data_for_affine, affine_for_save)
 
     # Process remaining tasks
     for task in tasks_to_run:
         if task in seeded:
             continue
-        seg_data, affine = run_totalsegmentator(ct_path, task=task, fast=False)
-        process_task(task, seg_data, affine)
+        
+        # Run TS, but we will IGNORE the affine it returns
+        # We assume totalsegmentator always returns data in the same original voxel grid
+        print(f"--- Running task '{task}' ---")
+        seg_data, _ = run_totalsegmentator(ct_path, task=task, fast=False)
+        
+        # Process the new segmentation data using the original 'golden' affine
+        print(f"--- Processing task '{task}' ---")
+        process_task(task, seg_data, affine_for_save)
 
     print("✅ All segmentations processed, OBJ (UVs only) saved.")
     return True
