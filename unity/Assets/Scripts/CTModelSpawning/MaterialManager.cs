@@ -1,26 +1,18 @@
 using UnityEngine;
 using System.Collections.Generic;
-using TMPro;
-using NUnit.Framework.Internal.Commands;
 
 public class MaterialManager : MonoBehaviour
 {
     public static MaterialManager Instance;
+
     public CTMaterialLibrary materialLibrary;
-    public ColorModeLibrary colorLibary;  // ← assign the ColorModeLibrary component here
+    public ColorModeLibrary colorLibary;
+    public CTDataMaterialLibrary ctDataLibrary;
 
-
-    enum MaterialMode
-    {
-        Original,
-        ColorMode,
-        CTScan,
-    }
-    
+    enum MaterialMode { Original, ColorMode, CTScan }
     public int currentModeIndex = 0;
 
-    // Registered objects -> CTVisualTag snapshot
-    private readonly Dictionary<GameObject, CTVisualTag> registeredObjects = new Dictionary<GameObject, CTVisualTag>();
+    private readonly Dictionary<GameObject, CTVisualTag> registeredObjects = new();
 
     private void Awake()
     {
@@ -52,14 +44,12 @@ public class MaterialManager : MonoBehaviour
         }
     }
 
-
     public void ApplyCurrentModeToObject(GameObject obj)
     {
         if (currentModeIndex == (int)MaterialMode.Original)
         {
-            colorLibary.ClearFromObject(obj);
-            var tag = getCTVisualTag(obj);
-            tag?.RestoreMaterials();
+            colorLibary?.ClearFromObject(obj);
+            getCTVisualTag(obj)?.RestoreMaterials();
         }
         else if (currentModeIndex == (int)MaterialMode.ColorMode)
         {
@@ -67,56 +57,35 @@ public class MaterialManager : MonoBehaviour
         }
         else if (currentModeIndex == (int)MaterialMode.CTScan)
         {
-            colorLibary.ClearFromObject(obj);
-            var tag = getCTVisualTag(obj);
-            tag?.ApplyCT();
+            colorLibary?.ClearFromObject(obj);
+            getCTVisualTag(obj)?.ApplyCT();
         }
     }
-
 
     // --- Mode set methods ---
-    // These loop through all registered objects and apply the appropriate materials.
-
-    // Restore original materials
     public void SetOriginalMode()
     {
-        // Restore original materials
         var keys = new List<GameObject>(registeredObjects.Keys);
-        foreach (var obj in keys)
-        {
-            var tag = registeredObjects[obj];
-            tag.RestoreMaterials();
-        }
+        foreach (var obj in keys) registeredObjects[obj].RestoreMaterials();
     }
-    // Apply color mode materials
     public void SetColorMode()
     {
         var keys = new List<GameObject>(registeredObjects.Keys);
         foreach (var obj in keys) ApplyColorToObject(obj);
-
     }
-    // Apply CT scan materials
     public void SetCTScanMode()
     {
-        // Apply CT scan materials
         var keys = new List<GameObject>(registeredObjects.Keys);
-        foreach (var obj in keys)
-        {
-            var tag = registeredObjects[obj];
-            tag.ApplyCT();
-        }
+        foreach (var obj in keys) registeredObjects[obj].ApplyCT();
     }
 
     public void RemoveColorModeAftereffects()
     {
         var keys = new List<GameObject>(registeredObjects.Keys);
-        foreach (var obj in keys)
-        {
-            colorLibary.ClearFromObject(obj);
-        }
+        foreach (var obj in keys) colorLibary?.ClearFromObject(obj);
     }
 
-    // --- Single-object color apply/clear (so you can loop however you want) ---
+    // --- Single-object color apply ---
     public void ApplyColorToObject(GameObject obj)
     {
         if (colorLibary == null) return;
@@ -132,17 +101,23 @@ public class MaterialManager : MonoBehaviour
         if (tag == null) tag = obj.AddComponent<CTVisualTag>();
         tag.SaveMaterials();
 
-        
-        // Stores tag for future reference
         registeredObjects[obj] = tag;
 
+        if (ctDataLibrary != null && !string.IsNullOrEmpty(ctPathOrFolder))
+            ctDataLibrary.RegisterForPath(obj, ctPathOrFolder, tag);
+
         // Immediately apply the current mode to the newly registered object
-        applyCurrentMode();
+        ApplyCurrentModeToObject(obj);
     }
 
     public void UnregisterObject(GameObject obj)
     {
-        if (obj) registeredObjects.Remove(obj);
+        if (!obj) return;
+
+        // Unregister from CT data library if applicable
+        ctDataLibrary?.Unregister(obj);
+
+        registeredObjects.Remove(obj);
     }
 
     public void ApplyMaterial(GameObject obj, string bodyPart)
@@ -170,7 +145,6 @@ public class MaterialManager : MonoBehaviour
         {
             mr.sharedMaterial = mat;
             getCTVisualTag(obj)?.SaveMaterials();
-
         }
         else Debug.LogWarning($"⚠️ No MeshRenderer found in {obj.name} or its children.");
     }
@@ -178,6 +152,6 @@ public class MaterialManager : MonoBehaviour
     private CTVisualTag getCTVisualTag(GameObject obj)
     {
         if (obj != null && registeredObjects.TryGetValue(obj, out var tag)) return tag;
-        return null;
+        return obj ? obj.GetComponent<CTVisualTag>() : null;
     }
 }

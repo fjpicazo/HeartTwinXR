@@ -22,7 +22,7 @@ public class CTVisualTag : MonoBehaviour
         }
     }
 
-    public void ApplyCTMaterialApplicator(CT3DMaterialApplicator applicator)
+    public void SetCTMaterialApplicator(CT3DMaterialApplicator applicator)
     {
         CTMaterialApplicator = applicator;
     }
