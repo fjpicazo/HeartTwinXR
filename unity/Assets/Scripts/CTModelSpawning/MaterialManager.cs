@@ -124,7 +124,7 @@ public class MaterialManager : MonoBehaviour
     }
 
     // --- Registration ---
-    public void RegisterObject(GameObject obj, CT3DMaterialApplicator applicator = null)
+    public void RegisterObject(GameObject obj, string ctPathOrFolder)
     {
         if (!obj) return;
 
@@ -132,11 +132,6 @@ public class MaterialManager : MonoBehaviour
         if (tag == null) tag = obj.AddComponent<CTVisualTag>();
         tag.SaveMaterials();
 
-        // Link the CT3DMaterialApplicator if provided
-        if (applicator != null)
-        {
-            tag.ApplyCTMaterialApplicator(applicator);
-        }
         
         // Stores tag for future reference
         registeredObjects[obj] = tag;
