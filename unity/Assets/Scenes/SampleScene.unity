@@ -5173,10 +5173,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   heartMyocardiumMat: {fileID: 2100000, guid: a5e179501425f4c0a933ce82a74bc237, type: 2}
-  leftAtriumMat: {fileID: 2100000, guid: a5e179501425f4c0a933ce82a74bc237, type: 2}
+  leftAtriumMat: {fileID: 2100000, guid: 1e24e0d4675224f1ea379e5b0e5a1a3b, type: 2}
   leftVentricleMat: {fileID: 2100000, guid: a5e179501425f4c0a933ce82a74bc237, type: 2}
-  rightAtriumMat: {fileID: 2100000, guid: a5e179501425f4c0a933ce82a74bc237, type: 2}
-  rightVentricleMat: {fileID: 2100000, guid: a5e179501425f4c0a933ce82a74bc237, type: 2}
+  rightAtriumMat: {fileID: 2100000, guid: f042bb4b16fcf49ff9b707985a2f2581, type: 2}
+  rightVentricleMat: {fileID: 2100000, guid: 7b5345b6c2e1d41439e62e3b9a76431a, type: 2}
   aortaMat: {fileID: 2100000, guid: a5e179501425f4c0a933ce82a74bc237, type: 2}
   pulmonaryArteryMat: {fileID: 2100000, guid: a5e179501425f4c0a933ce82a74bc237, type: 2}
   boneMat: {fileID: 0}

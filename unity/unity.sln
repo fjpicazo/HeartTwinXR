@@ -9,6 +9,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Assembly-CSharp-Editor", "A
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Unity.XR.Interaction.Toolkit.Samples.StarterAssets.Editor", "Unity.XR.Interaction.Toolkit.Samples.StarterAssets.Editor.csproj", "{44C52BED-5254-0F2E-1763-66C0FCF59263}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Unity.XR.Interaction.Toolkit.Samples.ARStarterAssets", "Unity.XR.Interaction.Toolkit.Samples.ARStarterAssets.csproj", "{4B24CEFB-7605-FFE8-6DF1-D18B39350808}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Unity.XR.Interaction.Toolkit.Samples.ARStarterAssets.Editor", "Unity.XR.Interaction.Toolkit.Samples.ARStarterAssets.Editor.csproj", "{E991BBA8-71E3-9AAC-EDB5-BD30CE623F0A}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -31,6 +35,14 @@ Global
 		{44C52BED-5254-0F2E-1763-66C0FCF59263}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{44C52BED-5254-0F2E-1763-66C0FCF59263}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{44C52BED-5254-0F2E-1763-66C0FCF59263}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4B24CEFB-7605-FFE8-6DF1-D18B39350808}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4B24CEFB-7605-FFE8-6DF1-D18B39350808}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4B24CEFB-7605-FFE8-6DF1-D18B39350808}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4B24CEFB-7605-FFE8-6DF1-D18B39350808}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E991BBA8-71E3-9AAC-EDB5-BD30CE623F0A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E991BBA8-71E3-9AAC-EDB5-BD30CE623F0A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E991BBA8-71E3-9AAC-EDB5-BD30CE623F0A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E991BBA8-71E3-9AAC-EDB5-BD30CE623F0A}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
