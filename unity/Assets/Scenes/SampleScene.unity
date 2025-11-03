@@ -2231,6 +2231,63 @@ MonoBehaviour:
   m_LightCookieSize: {x: 1, y: 1}
   m_LightCookieOffset: {x: 0, y: 0}
   m_SoftShadowQuality: 1
+--- !u!1001 &414021836
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: bda31df83566f4feb93602accf485271, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -5.6118813
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bda31df83566f4feb93602accf485271, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -1.04
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bda31df83566f4feb93602accf485271, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -9.14
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bda31df83566f4feb93602accf485271, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bda31df83566f4feb93602accf485271, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bda31df83566f4feb93602accf485271, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bda31df83566f4feb93602accf485271, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bda31df83566f4feb93602accf485271, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bda31df83566f4feb93602accf485271, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: bda31df83566f4feb93602accf485271, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: bda31df83566f4feb93602accf485271, type: 3}
+      propertyPath: m_Name
+      value: uvAorta
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: bda31df83566f4feb93602accf485271, type: 3}
 --- !u!1 &428761419
 GameObject:
   m_ObjectHideFlags: 0
@@ -4506,11 +4563,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 313a97a753ab96b43b510004e629d1f8, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  heartMyocardiumMat: {fileID: 2100000, guid: a5e179501425f4c0a933ce82a74bc237, type: 2}
-  leftAtriumMat: {fileID: 2100000, guid: a5e179501425f4c0a933ce82a74bc237, type: 2}
-  leftVentricleMat: {fileID: 2100000, guid: a5e179501425f4c0a933ce82a74bc237, type: 2}
-  rightAtriumMat: {fileID: 2100000, guid: a5e179501425f4c0a933ce82a74bc237, type: 2}
-  rightVentricleMat: {fileID: 2100000, guid: a5e179501425f4c0a933ce82a74bc237, type: 2}
+  heartMyocardiumMat: {fileID: 2100000, guid: 7b5345b6c2e1d41439e62e3b9a76431a, type: 2}
+  leftAtriumMat: {fileID: 2100000, guid: 1e24e0d4675224f1ea379e5b0e5a1a3b, type: 2}
+  leftVentricleMat: {fileID: 2100000, guid: 7b5345b6c2e1d41439e62e3b9a76431a, type: 2}
+  rightAtriumMat: {fileID: 2100000, guid: f042bb4b16fcf49ff9b707985a2f2581, type: 2}
+  rightVentricleMat: {fileID: 2100000, guid: 7b5345b6c2e1d41439e62e3b9a76431a, type: 2}
   aortaMat: {fileID: 2100000, guid: a5e179501425f4c0a933ce82a74bc237, type: 2}
   pulmonaryArteryMat: {fileID: 2100000, guid: a5e179501425f4c0a933ce82a74bc237, type: 2}
   boneMat: {fileID: 0}
@@ -14197,3 +14254,4 @@ SceneRoots:
   - {fileID: 168047770}
   - {fileID: 1245889836}
   - {fileID: 517115445}
+  - {fileID: 414021836}
