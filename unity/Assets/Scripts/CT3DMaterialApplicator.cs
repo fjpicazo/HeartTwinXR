@@ -5,11 +5,7 @@ using UnityEngine;
 [Serializable]
 public class CTVolumeMetaSimple
 {
-    // {
-    //   "shape":[X,Y,Z], "order":"ZYX", "spacing":[sx,sy,sz],
-    //   "hu_min":-1000, "hu_max":2000, "dtype":"R8"|"RHalf",
-    //   "ct_bounds":{ "min":[x,y,z], "max":[x,y,z] }
-    // }
+    // (This class is unchanged)
     public int[]  shape;
     public string order;
     public float[] spacing;
@@ -22,10 +18,8 @@ public class CTVolumeMetaSimple
 }
 
 /// <summary>
-/// Usage:
-///   var app = new GameObject("CT3D").AddComponent<CT3DMaterialApplicator>();
-///   app.Initialize(projectorMaterialAsset, folderWithCtVolume);  // requires ct_bounds in JSON
-///   app.ApplyToObject(aortaGO);                                   // per organ
+/// This component is created by the CTDataMaterialLibrary.
+/// It holds the 3D Texture and the Material Instance for one CT scan.
 /// </summary>
 public class CT3DMaterialApplicator : MonoBehaviour
 {
@@ -34,35 +28,32 @@ public class CT3DMaterialApplicator : MonoBehaviour
 
     private static readonly int ID_VolumeTex  = Shader.PropertyToID("_VolumeTex");
     private static readonly int ID_ObjToVol   = Shader.PropertyToID("_ObjectToVolume");
-    private static readonly int ID_HU_Min     = Shader.PropertyToID("_HU_Min");
-    private static readonly int ID_HU_Max     = Shader.PropertyToID("_HU_Max");
+    // --- Removed _HU_Min and _HU_Max ---
 
-    // Single mapping for the whole scan (CT/object space -> [0..1]^3)
     private bool _hasCtMapping;
     private Matrix4x4 _ctToVolume;
 
     public bool IsInitialized => (MaterialInstance != null && VolumeTexture != null && _hasCtMapping);
 
     /// <summary>
-    /// Load 3D texture and build CT→[0..1]^3 from JSON ct_bounds (no runtime baking).
+    /// Load 3D texture and build CT→[0,1]^3 from JSON ct_bounds.
     /// </summary>
     public bool Initialize(Material projectorMaterialAsset, string folder)
     {
         if (!projectorMaterialAsset) { Debug.LogError("[CT3D] projectorMaterialAsset is null."); return false; }
         if (string.IsNullOrWhiteSpace(folder)) { Debug.LogError("[CT3D] folder path is empty."); return false; }
 
-        float? huMin, huMax;
+        // --- Simplified LoadVolumeTexture call ---
         CTVolumeMetaSimple meta;
-        VolumeTexture = LoadVolumeTexture(folder, out huMin, out huMax, out meta);
+        VolumeTexture = LoadVolumeTexture(folder, out meta);
         if (!VolumeTexture) { Debug.LogError("[CT3D] Failed to load volume texture."); return false; }
 
         // Build projector material instance
         MaterialInstance = Instantiate(projectorMaterialAsset);
         MaterialInstance.SetTexture(ID_VolumeTex, VolumeTexture);
-        if (huMin.HasValue && MaterialInstance.HasProperty(ID_HU_Min)) MaterialInstance.SetFloat(ID_HU_Min, huMin.Value);
-        if (huMax.HasValue && MaterialInstance.HasProperty(ID_HU_Max)) MaterialInstance.SetFloat(ID_HU_Max, huMax.Value);
+        // --- Removed SetFloat calls for _HU_Min and _HU_Max ---
 
-        // Require ct_bounds in JSON (no baking)
+        // (Rest of the function is unchanged)
         if (meta == null || meta.ct_bounds == null ||
             meta.ct_bounds.min == null || meta.ct_bounds.max == null ||
             meta.ct_bounds.min.Length != 3 || meta.ct_bounds.max.Length != 3)
@@ -87,10 +78,11 @@ public class CT3DMaterialApplicator : MonoBehaviour
     }
 
     /// <summary>
-    /// Assign projector material to all child renderers and set per-renderer _ObjectToVolume (same matrix for all).
+    /// Assign projector material to all child renderers.
     /// </summary>
     public Material ApplyToObject(GameObject obj)
     {
+        // (This function is unchanged)
         if (!IsInitialized) { Debug.LogError("[CT3D] Not initialized (or ct_bounds missing)."); return null; }
         if (!obj) { Debug.LogError("[CT3D] obj is null."); return null; }
 
@@ -106,7 +98,6 @@ public class CT3DMaterialApplicator : MonoBehaviour
 
         foreach (var r in rends)
         {
-            // Ensure ALL submesh slots use the same projector material
             var mats = r.sharedMaterials;
             for (int i = 0; i < mats.Length; i++) mats[i] = MaterialInstance;
             r.sharedMaterials = mats;
@@ -117,16 +108,15 @@ public class CT3DMaterialApplicator : MonoBehaviour
             r.SetPropertyBlock(mpb);
             mpb.Clear();
         }
-
-        // Debug.Log($"[CT3D] Applied material+_ObjectToVolume | renderers={rends.Length}, slots={slots}");
         return MaterialInstance;
     }
 
     // ----------------- Internals -----------------
 
-    private Texture3D LoadVolumeTexture(string folder, out float? huMin, out float? huMax, out CTVolumeMetaSimple metaOut)
+    // --- Simplified LoadVolumeTexture signature ---
+    private Texture3D LoadVolumeTexture(string folder, out CTVolumeMetaSimple metaOut)
     {
-        huMin = null; huMax = null; metaOut = null;
+        metaOut = null; 
 
         try
         {
@@ -139,7 +129,6 @@ public class CT3DMaterialApplicator : MonoBehaviour
                 return null;
             }
 
-            // Parse JSON
             var metaJson = File.ReadAllText(metaPath);
             var meta = JsonUtility.FromJson<CTVolumeMetaSimple>(metaJson);
             metaOut = meta;
@@ -157,13 +146,14 @@ public class CT3DMaterialApplicator : MonoBehaviour
                 return null;
             }
 
-            huMin = meta.hu_min;
-            huMax = meta.hu_max;
+            // --- We no longer need to read huMin/huMax from the meta ---
+            // huMin = meta.hu_min;
+            // huMax = meta.hu_max;
 
             byte[] bytes = File.ReadAllBytes(rawPath);
             long voxels = (long)X * Y * Z;
 
-            // Prefer dtype hint, but also verify against file length
+            // (Rest of the loading logic is unchanged)
             Texture3D tex;
             if (string.Equals(meta.dtype, "R8", StringComparison.OrdinalIgnoreCase) || bytes.LongLength == voxels)
             {
@@ -184,7 +174,6 @@ public class CT3DMaterialApplicator : MonoBehaviour
                 if (bytes.LongLength != voxels * 2)
                     Debug.LogWarning($"[CT3D] RHalf length {bytes.LongLength} != 2*X*Y*Z {voxels * 2}. Continuing.");
 
-                // 16-bit; upload as half (Unity expects 16-bit floats for RHalf)
                 ushort[] halfData = new ushort[bytes.LongLength / 2];
                 Buffer.BlockCopy(bytes, 0, halfData, 0, bytes.Length);
 
