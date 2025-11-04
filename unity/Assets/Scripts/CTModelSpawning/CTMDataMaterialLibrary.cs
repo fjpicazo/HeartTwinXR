@@ -135,20 +135,18 @@ public class CTDataMaterialLibrary : MonoBehaviour
             string raw  = Path.Combine(path, rawName);
             if (File.Exists(meta) && File.Exists(raw) && projectorMaterialAsset != null)
             {
-                var go = new GameObject($"CT3D_{PathSafeTail(path)}");
+                var go  = new GameObject($"CT3D_{PathSafeTail(path)}");
                 var app = go.AddComponent<CT3DMaterialApplicator>();
-                
-                // --- Call the simple Initialize function ---
+
                 bool ok = app.Initialize(projectorMaterialAsset, path); 
-                
                 if (ok)
                 {
-                    e.app   = app;
-                    e.go    = go;
-                    e.valid = true;
-                    
-                    // --- "Catch up" the new applicator ---
-                    // Update it with the library's current HU settings.
+                    e.app = app; e.go = go; e.valid = true;
+
+                    // 🔁 make it visible to the foreach *first*
+                    _byPath[path] = e;
+
+                    // now this will hit the new material too
                     SetWindowLevelAndWidth(CurrentLevel, CurrentWidth);
                 }
                 else
@@ -156,15 +154,18 @@ public class CTDataMaterialLibrary : MonoBehaviour
                     Debug.LogError($"[CTData] Failed to initialize CT3DMaterialApplicator for '{path}'.");
                     Destroy(go);
                     e.app = null; e.go = null; e.valid = false;
+
+                    // still record it so ref counting/unregister stays sane
+                    _byPath[path] = e;
                 }
             }
             else
             {
                 e.valid = false;
+                _byPath[path] = e; // keep structure consistent
             }
-
-            _byPath[path] = e;
         }
+
 
         e.refCount++;
         _objToPath[obj] = path;
