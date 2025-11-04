@@ -20,11 +20,17 @@ public class CTObjectManager : MonoBehaviour
     // === IDs / Mappings ===
     private int nextID = 0;
     private readonly Dictionary<int, GameObject> idToObject = new();
-    private readonly Dictionary<int, List<GameObject>> idToChildren = new();
+    private readonly Dictionary<int, List<GameObject>> idToChildren = new(); // also used as "root bucket"
 
     // Path/Folder bookkeeping (one canonical string per object)
     private readonly Dictionary<int, string> objectIdToPath = new();
     private readonly Dictionary<string, int> pathRefCounts = new();
+
+    // 🔽 NEW: logical ancestry (no Transform parenting required)
+    // parentOf[childId] = direct parent id, or -1 for a root
+    private readonly Dictionary<int, int> parentOf = new();
+    // rootOf[anyId] = root id for the group
+    private readonly Dictionary<int, int> rootOf = new();
 
     private void Awake()
     {
@@ -65,7 +71,7 @@ public class CTObjectManager : MonoBehaviour
         return GetIdByObject(obj);
     }
 
-    // Mesh → child 
+    // Mesh → child (logical child; Transform remains under root if you want)
     public GameObject SpawnCTObjectChild(string name, Mesh mesh, GameObject parent, Material[] mats)
     {
         GameObject obj = SpawnCTObjectInternal(name, mesh, parent, mats, true);
@@ -73,10 +79,10 @@ public class CTObjectManager : MonoBehaviour
         int parentId = GetIdByObject(parent);
         if (parentId != -1)
         {
-            if (!idToChildren.ContainsKey(parentId))
-                idToChildren[parentId] = new List<GameObject>();
-            idToChildren[parentId].Add(obj);
+            // keep immediate child list if you want it
+            AddChildToList(idToChildren, parentId, obj);
         }
+
         // Register as child with same path as parent
         objectIdToPath.TryGetValue(parentId, out var parentPath);
         RegisterCTObjectChild(obj, parent, parentPath);
@@ -87,6 +93,7 @@ public class CTObjectManager : MonoBehaviour
     {
         if (!parent) parent = ctRootParent;
 
+        // Keep your flat hierarchy: always instantiate under the root parent
         GameObject obj = Instantiate(
             ctObjectBasePrefab,
             parent.transform.position,
@@ -146,6 +153,10 @@ public class CTObjectManager : MonoBehaviour
         int id = EnsureId(obj);
         BindCtPathToObject(id, ctPathOrFolder);
 
+        // mark as root in logical ancestry
+        parentOf[id] = -1;
+        rootOf[id]   = id;
+
         // UI row (original/root object)
         var holder = obj.GetComponent<CTRowHolder>() ?? obj.AddComponent<CTRowHolder>();
         holder.isOriginalObject = true;
@@ -159,8 +170,21 @@ public class CTObjectManager : MonoBehaviour
     public void RegisterCTObjectChild(GameObject obj, GameObject parent, string ctPathOrFolder)
     {
         int id = EnsureId(obj);
+
+        int parentId = GetIdByObject(parent);
+        int rootId   = (parentId != -1) ? GetRootId(parentId) : id; // fall back to self if needed
+
+        // inherit ancestry
+        parentOf[id] = (parentId != -1) ? parentId : -1;
+        rootOf[id]   = rootId;
+
+        // bucket this descendant under the ORIGINAL root
+        AddChildToList(idToChildren, rootId, obj);
+
+        // path binding
         BindCtPathToObject(id, ctPathOrFolder);
 
+        // UI wiring
         var holder = obj.GetComponent<CTRowHolder>() ?? obj.AddComponent<CTRowHolder>();
         holder.isOriginalObject = false;
 
@@ -188,7 +212,6 @@ public class CTObjectManager : MonoBehaviour
     private void BindCtPathToObject(int id, string path)
     {
         if (string.IsNullOrEmpty(path)) return;
-
 
         // If previously bound, decrement the old ref count
         if (objectIdToPath.TryGetValue(id, out var oldPath))
@@ -230,6 +253,19 @@ public class CTObjectManager : MonoBehaviour
     // REMOVE
     // ======================================================================
 
+    private void UnbindPathForId(int id)
+    {
+        if (objectIdToPath.TryGetValue(id, out string previous))
+        {
+            objectIdToPath.Remove(id);
+            if (pathRefCounts.ContainsKey(previous))
+            {
+                pathRefCounts[previous] = Mathf.Max(0, pathRefCounts[previous] - 1);
+                if (pathRefCounts[previous] == 0) pathRefCounts.Remove(previous);
+            }
+        }
+    }
+
     public void RemoveCTObject(int id)
     {
         if (!idToObject.TryGetValue(id, out GameObject obj) || !obj)
@@ -238,27 +274,64 @@ public class CTObjectManager : MonoBehaviour
             return;
         }
 
-        // Unbind path/folder mapping
-        if (objectIdToPath.TryGetValue(id, out string previous))
+        bool isRoot = parentOf.TryGetValue(id, out var pid) ? (pid == -1) : true;
+
+        // Collect all IDs to delete
+        var toDelete = new List<int>();
+
+        if (isRoot)
         {
-            objectIdToPath.Remove(id);
-            
-            if (pathRefCounts.ContainsKey(previous))
+            // delete every member in this root bucket
+            int rootId = id;
+            toDelete.Add(rootId);
+
+            if (idToChildren.TryGetValue(rootId, out var allDescendants))
             {
-                pathRefCounts[previous] = Mathf.Max(0, pathRefCounts[previous] - 1);
-                if (pathRefCounts[previous] == 0) pathRefCounts.Remove(previous);
+                foreach (var go in allDescendants)
+                {
+                    int cid = GetIdByObject(go);
+                    if (cid != -1) toDelete.Add(cid);
+                }
+            }
+        }
+        else
+        {
+            // delete the node + any descendants (walk parent links)
+            var queue = new Queue<int>();
+            queue.Enqueue(id);
+
+            while (queue.Count > 0)
+            {
+                int cur = queue.Dequeue();
+                toDelete.Add(cur);
+
+                // find direct children by parentOf
+                foreach (var kv in parentOf)
+                {
+                    if (kv.Value == cur) queue.Enqueue(kv.Key);
+                }
             }
         }
 
-        // Remove children first
-        if (idToChildren.TryGetValue(id, out var children))
+        // Bottom-up cleanup (objects before maps is fine since we hold their ids)
+        foreach (int cur in toDelete)
         {
-            foreach (var c in children) if (c) InternalDeleteObject(c);
-            idToChildren.Remove(id);
+            // unbind path
+            UnbindPathForId(cur);
+
+            if (idToObject.TryGetValue(cur, out var go) && go)
+            {
+                InternalDeleteObject(go);
+            }
+
+            idToObject.Remove(cur);
+            parentOf.Remove(cur);
+            rootOf.Remove(cur);
+            idToChildren.Remove(cur); // remove any bucket keyed by this id
         }
 
-        InternalDeleteObject(obj);
-        idToObject.Remove(id);
+        // Also prune the root's bucket if we deleted a root (safe even if not present)
+        idToChildren.Remove(id);
     }
 
     private void InternalDeleteObject(GameObject obj)
@@ -315,5 +388,18 @@ public class CTObjectManager : MonoBehaviour
         if (!go.TryGetComponent<T>(out var comp))
             comp = go.AddComponent<T>();
         return comp;
+    }
+
+    // ---- NEW small helpers ----
+    private int GetRootId(int id)
+    {
+        return rootOf.TryGetValue(id, out var rid) ? rid : id;
+    }
+
+    private static void AddChildToList(Dictionary<int, List<GameObject>> map, int key, GameObject child)
+    {
+        if (!map.TryGetValue(key, out var list))
+            map[key] = list = new List<GameObject>();
+        list.Add(child);
     }
 }
