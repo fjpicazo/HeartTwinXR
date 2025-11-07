@@ -57,7 +57,7 @@ Shader "CT/VolumeProjector3D_Local_Opaque"
 
             struct Varyings  {
                 float4 positionHCS : SV_POSITION;
-                float3 posOS       : TEXCOORD0; // Pass LOCAL position
+                float3 posOS       : TEXCOORD0; // Pass OBJECT-LOCAL position (OBJ vertices are in world space, but Unity treats them as local)
                 float3 nOS         : TEXCOORD1; // Pass LOCAL normal
                 UNITY_VERTEX_OUTPUT_STEREO
             };
@@ -72,24 +72,30 @@ Shader "CT/VolumeProjector3D_Local_Opaque"
                 OUT.positionHCS = vpi.positionCS;
 
                 // --- THIS IS THE KEY ---
-                // We pass the raw, untransformed local position and normal
-                OUT.posOS = IN.positionOS.xyz;
+                // OBJ vertices are exported in world space (after affine transform in Python)
+                // Unity treats OBJ vertices as object-local space
+                // We use object-local positions directly (which are actually world-space values)
+                // _ObjectToVolume maps object-local (world-space values) directly to CT bounds -> [0,1] texture space
+                // This bypasses GameObject transform, so texture sampling works regardless of object position/rotation/scale
+                OUT.posOS = IN.positionOS.xyz;  // Object-local position (contains world-space values from OBJ)
                 OUT.nOS   = IN.normalOS;
                 // --- END KEY ---
                 
                 return OUT;
             }
 
-            // Samples texture using LOCAL object-space position
+            // Samples texture using OBJECT-LOCAL position
             float SampleLocal(float3 posOS)
             {
-                // Transform LOCAL pos -> [0,1] UVW pos
+                // Transform OBJECT-LOCAL pos -> [0,1] UVW pos
+                // _ObjectToVolume transforms: object-local (world-space values) -> CT bounds -> [0,1] texture space
+                // This bypasses GameObject transform, using OBJ vertex positions directly
                 float3 uvw = mul(_ObjectToVolume, float4(posOS,1)).xyz;
                 uvw = saturate(uvw);
                 return SAMPLE_TEXTURE3D(_VolumeTex, sampler_VolumeTex, uvw).r;
             }
 
-            // Triplanar sample using LOCAL object-space position and normal
+            // Triplanar sample using OBJECT-LOCAL position and local normal
             float TriplanarLocal(float3 posOS, float3 nOS)
             {
                 float3 n = normalize(nOS);
@@ -108,7 +114,9 @@ Shader "CT/VolumeProjector3D_Local_Opaque"
             half4 frag(Varyings IN) : SV_Target
             {
                 // --- THIS IS THE KEY ---
-                // Use the functions that take LOCAL space inputs
+                // Use OBJECT-LOCAL position (contains world-space values from OBJ export)
+                // _ObjectToVolume maps object-local (world-space values) directly to CT bounds -> [0,1] texture space
+                // This bypasses GameObject transform, so texture sampling works regardless of object position/rotation/scale
                 float v = (_UseTriplanar > 0.5) ? TriplanarLocal(IN.posOS, IN.nOS)
                                                 : SampleLocal(IN.posOS);
                 // --- END KEY ---

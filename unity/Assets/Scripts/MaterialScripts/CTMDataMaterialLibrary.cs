@@ -133,8 +133,14 @@ public class CTDataMaterialLibrary : MonoBehaviour
 
             string meta = Path.Combine(path, metaName);
             string raw  = Path.Combine(path, rawName);
+            
+            // Debug: Log CT volume lookup for this folder
+            Debug.Log($"[CTData] Registering object '{obj.name}' for CT folder: {path}");
+            
             if (File.Exists(meta) && File.Exists(raw) && projectorMaterialAsset != null)
             {
+                Debug.Log($"[CTData] ✅ CT volume files found in '{path}'. Initializing CT3DMaterialApplicator...");
+                
                 var go  = new GameObject($"CT3D_{PathSafeTail(path)}");
                 var app = go.AddComponent<CT3DMaterialApplicator>();
 
@@ -142,6 +148,7 @@ public class CTDataMaterialLibrary : MonoBehaviour
                 if (ok)
                 {
                     e.app = app; e.go = go; e.valid = true;
+                    Debug.Log($"[CTData] ✅ CT3DMaterialApplicator initialized successfully for '{path}'. This CT volume will be used for all objects in this folder.");
 
                     // 🔁 make it visible to the foreach *first*
                     _byPath[path] = e;
@@ -151,7 +158,7 @@ public class CTDataMaterialLibrary : MonoBehaviour
                 }
                 else
                 {
-                    Debug.LogError($"[CTData] Failed to initialize CT3DMaterialApplicator for '{path}'.");
+                    Debug.LogError($"[CTData] ❌ Failed to initialize CT3DMaterialApplicator for '{path}'. Check console for details.");
                     Destroy(go);
                     e.app = null; e.go = null; e.valid = false;
 
@@ -161,6 +168,14 @@ public class CTDataMaterialLibrary : MonoBehaviour
             }
             else
             {
+                if (!File.Exists(meta))
+                    Debug.LogWarning($"[CTData] ⚠️ CT volume metadata not found: {meta}");
+                if (!File.Exists(raw))
+                    Debug.LogWarning($"[CTData] ⚠️ CT volume data not found: {raw}");
+                if (projectorMaterialAsset == null)
+                    Debug.LogWarning($"[CTData] ⚠️ Projector material asset is null. Cannot initialize CT3DMaterialApplicator.");
+                
+                Debug.LogWarning($"[CTData] ⚠️ CT volume files missing in '{path}'. Objects in this folder will not display CT intensity.");
                 e.valid = false;
                 _byPath[path] = e; // keep structure consistent
             }

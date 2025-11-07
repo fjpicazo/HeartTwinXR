@@ -22,7 +22,7 @@ except Exception:
 # ===============================
 SMOOTH_SIGMA      = 1.0
 MARCHING_STEP     = 2
-TAUBIN_ITERS      = 6
+TAUBIN_ITERS      = 0  # DISABLED: Preserves exact vertex positions from marching cubes
 
 # ===============================
 # 3D Texture Export Config
@@ -46,16 +46,26 @@ def run_totalsegmentator(ct_path, task="heartchambers_highres", fast=False):
 # ===============================
 # Mesh utilities
 # ===============================
-def clean_and_orient(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
-    mesh.remove_degenerate_faces()
-    mesh.remove_duplicate_faces()
-    mesh.remove_unreferenced_vertices()
-    repair.fix_normals(mesh)
-    try:
-        if mesh.volume < 0:
-            mesh.invert()
-    except Exception:
-        pass
+def clean_and_orient(mesh: trimesh.Trimesh, minimal=True) -> trimesh.Trimesh:
+    """
+    Clean mesh with minimal vertex position changes.
+    If minimal=True, only removes degenerate faces (preserves all vertices).
+    """
+    if minimal:
+        # Minimal cleaning: only remove degenerate faces, preserve all vertices
+        mesh.remove_degenerate_faces()
+        repair.fix_normals(mesh)
+    else:
+        # Full cleaning (original behavior)
+        mesh.remove_degenerate_faces()
+        mesh.remove_duplicate_faces()
+        mesh.remove_unreferenced_vertices()
+        repair.fix_normals(mesh)
+        try:
+            if mesh.volume < 0:
+                mesh.invert()
+        except Exception:
+            pass
     return mesh
 
 # ===============================
@@ -70,22 +80,72 @@ def unwrap_with_xatlas(mesh: trimesh.Trimesh):
     return mesh2, uvs
 
 # ===============================
+# Simple UV generation (no vertex duplication)
+# ===============================
+def generate_simple_uvs(mesh: trimesh.Trimesh):
+    """
+    Generate simple planar UVs without modifying vertex positions.
+    Projects vertices onto XY plane for UV coordinates.
+    """
+    if len(mesh.vertices) == 0:
+        return np.zeros((0, 2), dtype=np.float32)
+    
+    # Project vertices onto XY plane for UVs (simple planar mapping)
+    # This preserves all vertex positions exactly
+    uvs = mesh.vertices[:, :2].copy().astype(np.float32)
+    
+    # Normalize to [0,1]
+    uv_min = uvs.min(axis=0)
+    uv_max = uvs.max(axis=0)
+    uv_range = uv_max - uv_min
+    uv_range = np.maximum(uv_range, 1e-8)  # Avoid division by zero
+    uvs = (uvs - uv_min) / uv_range
+    
+    return uvs
+
+# ===============================
 # Export OBJ (geometry + UVs only; no textures/MTL)
 # ===============================
 def save_obj_with_uvs_only(mesh: trimesh.Trimesh, uvs, output_path, affine):
+    """
+    Save OBJ file with UVs. 
+    If affine is None, vertices are already in world space.
+    If affine is provided, vertices are in voxel space and will be transformed.
+    """
     if affine is not None:
         # Vertices are in VOXEL space (i,j,k), apply affine to get WORLD space (x,y,z)
+        # NOTE: Unity will treat these as object-local space, so the GameObject transform
+        # will convert them to world space. The CT bounds are in the same world space.
         verts_h = np.c_[mesh.vertices, np.ones((len(mesh.vertices), 1), dtype=np.float32)]
         mesh.vertices = (affine @ verts_h.T).T[:, :3].astype(np.float32)
         
+        # Debug: Log coordinate system info
+        if len(mesh.vertices) > 0:
+            vert_min = np.min(mesh.vertices, axis=0)
+            vert_max = np.max(mesh.vertices, axis=0)
+            vert_center = np.mean(mesh.vertices, axis=0)
+            print(f"📐 OBJ vertex range (after affine): min=({vert_min[0]:.2f}, {vert_min[1]:.2f}, {vert_min[2]:.2f}), max=({vert_max[0]:.2f}, {vert_max[1]:.2f}, {vert_max[2]:.2f}), center=({vert_center[0]:.2f}, {vert_center[1]:.2f}, {vert_center[2]:.2f})")
+        
         # Fix winding order if affine has negative determinant (flipped coordinate system)
         try:
-            if np.linalg.det(affine[:3, :3]) < 0:
+            det = np.linalg.det(affine[:3, :3])
+            if det < 0:
+                print(f"⚠️  Affine has negative determinant ({det:.6f}), flipping face winding order")
                 mesh.faces = mesh.faces[:, [0, 2, 1]]
-        except Exception:
+            else:
+                print(f"✅ Affine determinant: {det:.6f} (positive, no winding flip needed)")
+        except Exception as e:
+            print(f"⚠️  Could not check affine determinant: {e}")
             pass
+    else:
+        # Vertices are already in world space (affine was applied earlier)
+        if len(mesh.vertices) > 0:
+            vert_min = np.min(mesh.vertices, axis=0)
+            vert_max = np.max(mesh.vertices, axis=0)
+            print(f"📐 OBJ vertex range (already in world space): min=({vert_min[0]:.2f}, {vert_min[1]:.2f}, {vert_min[2]:.2f}), max=({vert_max[0]:.2f}, {vert_max[1]:.2f}, {vert_max[2]:.2f})")
 
-    mesh = clean_and_orient(mesh)
+    # Minimal cleaning: only remove degenerate faces (vertices already in final positions)
+    mesh = clean_and_orient(mesh, minimal=True)
 
     with open(output_path, "w") as f:
         for v in mesh.vertices:
@@ -151,7 +211,7 @@ def _compute_ct_bounds_from_affine(shape_xyz, affine_4x4, stride_xyz=(1,1,1)):
 def export_volume_3dtex(ct_path, output_dir,
                         hu_min=VOLUME_HU_MIN, hu_max=VOLUME_HU_MAX,
                         max_dim=VOLUME_MAX_DIM, use_r8=VOLUME_FORMAT_R8,
-                        affine_override=None):
+                        affine_override=None, segmentation_shape=None):
     """
     Writes:
       - ct_volume.bytes : raw scalar data (R channel), normalized to [0,1] (R8 by default)
@@ -169,12 +229,33 @@ def export_volume_3dtex(ct_path, output_dir,
     vol = img.get_fdata(dtype=np.float32)  # (Z,Y,X)
     spacing_zyx = img.header.get_zooms()[:3]  # (Z,Y,X) mm
     
+    # Debug: Log CT image dimensions and affine
+    print(f"📐 CT image shape (Z,Y,X): {vol.shape}")
+    print(f"📐 CT image native affine:\n{img.affine}")
+    
     # *** Use the 'golden' affine from the segmentation task ***
     base_affine = img.affine if affine_override is None else affine_override
+    
+    # Debug: Log which affine is being used and check if they match
+    if affine_override is not None:
+        print(f"📐 Using affine_override (from segmentation task)")
+        print(f"📐 Affine matrix:\n{base_affine}")
+        if not np.allclose(img.affine, affine_override, atol=1e-6):
+            print(f"⚠️  WARNING: CT image affine differs from segmentation affine!")
+            print(f"📐 CT image affine:\n{img.affine}")
+            print(f"📐 Segmentation affine:\n{affine_override}")
+        else:
+            print(f"✅ CT image affine matches segmentation affine")
+    else:
+        print(f"📐 Using CT image's native affine")
+        print(f"📐 Affine matrix:\n{base_affine}")
 
+    # Store original dimensions for bounds calculation
+    Z0_orig, Y0_orig, X0_orig = vol.shape
+    print(f"📐 Original CT volume shape (Z,Y,X): ({Z0_orig}, {Y0_orig}, {X0_orig})")
+    
     # Downsample by stride to keep memory reasonable (simple striding)
-    Z0, Y0, X0 = vol.shape
-    sz, sy, sx = _compute_stride_for_max_dim((Z0, Y0, X0), max_dim)
+    sz, sy, sx = _compute_stride_for_max_dim((Z0_orig, Y0_orig, X0_orig), max_dim)
     if (sz, sy, sx) != (1, 1, 1):
         print(f"🔻 Downsampling by stride (z,y,x)=({sz},{sy},{sx})")
         vol = vol[::sz, ::sy, ::sx]
@@ -190,12 +271,59 @@ def export_volume_3dtex(ct_path, output_dir,
     shape_xyz = (X, Y, Z)
     spacing_xyz = (spacing_zyx[2], spacing_zyx[1], spacing_zyx[0])
 
-    # Compute ct_bounds using the SAME affine as meshing and the X/Y/Z strides
+    # CRITICAL FIX: Compute ct_bounds using SEGMENTATION dimensions (not CT volume dimensions)
+    # Mesh vertices come from segmentation data, which may have different dimensions than CT volume
+    # The segmentation shape is (Z,Y,X) in nibabel convention, convert to (X,Y,Z)
+    if segmentation_shape is not None:
+        # Segmentation shape is (Z,Y,X) from nibabel
+        seg_Z, seg_Y, seg_X = segmentation_shape
+        shape_xyz_for_bounds = (seg_X, seg_Y, seg_Z)  # Convert to (X,Y,Z) order
+        print(f"📐 Using SEGMENTATION dimensions for CT bounds: ({seg_X}x{seg_Y}x{seg_Z})")
+        print(f"📐 CT volume dimensions: ({X0_orig}x{Y0_orig}x{Z0_orig})")
+        if (seg_X, seg_Y, seg_Z) != (X0_orig, Y0_orig, Z0_orig):
+            print(f"⚠️  WARNING: Segmentation dimensions differ from CT volume dimensions!")
+    else:
+        # Fallback to CT volume dimensions if segmentation shape not provided
+        shape_xyz_for_bounds = (X0_orig, Y0_orig, Z0_orig)
+        print(f"📐 Using CT volume dimensions for CT bounds: ({X0_orig}x{Y0_orig}x{Z0_orig})")
+    
     ct_min, ct_max = _compute_ct_bounds_from_affine(
-        shape_xyz=shape_xyz,
+        shape_xyz=shape_xyz_for_bounds,  # Use SEGMENTATION dimensions to match mesh vertices
         affine_4x4=base_affine,
-        stride_xyz=(sx, sy, sz)    # note stride order here is X,Y,Z
+        stride_xyz=(1, 1, 1)  # No stride for bounds - mesh vertices use original segmentation
     )
+    print(f"📐 ⚠️  CT bounds calculated for SEGMENTATION volume ({shape_xyz_for_bounds[0]}x{shape_xyz_for_bounds[1]}x{shape_xyz_for_bounds[2]}), not downsampled ({X}x{Y}x{Z})")
+    
+    # Verify bounds with segmentation volume corners
+    test_seg_min = np.array([0, 0, 0], dtype=np.float64)
+    test_seg_max = np.array([shape_xyz_for_bounds[0]-1, shape_xyz_for_bounds[1]-1, shape_xyz_for_bounds[2]-1], dtype=np.float64)
+    test_seg_min_world = (base_affine @ np.array([test_seg_min[0], test_seg_min[1], test_seg_min[2], 1.0]))[:3]
+    test_seg_max_world = (base_affine @ np.array([test_seg_max[0], test_seg_max[1], test_seg_max[2], 1.0]))[:3]
+    print(f"📐 Verify: Segmentation volume corner (0,0,0) -> world: ({test_seg_min_world[0]:.2f}, {test_seg_min_world[1]:.2f}, {test_seg_min_world[2]:.2f})")
+    print(f"📐 Verify: Segmentation volume corner ({shape_xyz_for_bounds[0]-1},{shape_xyz_for_bounds[1]-1},{shape_xyz_for_bounds[2]-1}) -> world: ({test_seg_max_world[0]:.2f}, {test_seg_max_world[1]:.2f}, {test_seg_max_world[2]:.2f})")
+    print(f"📐 CT bounds should match: min≈({test_seg_min_world[0]:.2f}, {test_seg_min_world[1]:.2f}, {test_seg_min_world[2]:.2f}), max≈({test_seg_max_world[0]:.2f}, {test_seg_max_world[1]:.2f}, {test_seg_max_world[2]:.2f})")
+    
+    # Debug: Log CT bounds and verify with sample voxel coordinates
+    print(f"📐 CT Bounds: min=({ct_min[0]:.2f}, {ct_min[1]:.2f}, {ct_min[2]:.2f}), max=({ct_max[0]:.2f}, {ct_max[1]:.2f}, {ct_max[2]:.2f})")
+    print(f"📐 CT Bounds size: ({ct_max[0]-ct_min[0]:.2f}, {ct_max[1]-ct_min[1]:.2f}, {ct_max[2]-ct_min[2]:.2f})")
+    print(f"📐 Downsampling stride: (sx={sx}, sy={sy}, sz={sz})")
+    print(f"📐 Volume shape (X,Y,Z): {shape_xyz}")
+    
+    # Verify bounds calculation with sample corners
+    # Test corner (0,0,0) - should match CT bounds min
+    test_corner_voxel = np.array([0, 0, 0], dtype=np.float64)
+    test_corner_world = (base_affine @ np.array([test_corner_voxel[0]*sx, test_corner_voxel[1]*sy, test_corner_voxel[2]*sz, 1.0]))[:3]
+    print(f"📐 Test: Voxel (0,0,0) with stride -> world: ({test_corner_world[0]:.2f}, {test_corner_world[1]:.2f}, {test_corner_world[2]:.2f})")
+    
+    # Test max corner (X-1, Y-1, Z-1) - should match CT bounds max
+    test_max_voxel = np.array([X-1, Y-1, Z-1], dtype=np.float64)
+    test_max_world = (base_affine @ np.array([test_max_voxel[0]*sx, test_max_voxel[1]*sy, test_max_voxel[2]*sz, 1.0]))[:3]
+    print(f"📐 Test: Voxel ({X-1},{Y-1},{Z-1}) with stride -> world: ({test_max_world[0]:.2f}, {test_max_world[1]:.2f}, {test_max_world[2]:.2f})")
+    
+    # Test WITHOUT stride (like mesh vertices) to see the difference
+    test_no_stride = (base_affine @ np.array([test_max_voxel[0], test_max_voxel[1], test_max_voxel[2], 1.0]))[:3]
+    print(f"📐 Test: Voxel ({X-1},{Y-1},{Z-1}) WITHOUT stride -> world: ({test_no_stride[0]:.2f}, {test_no_stride[1]:.2f}, {test_no_stride[2]:.2f})")
+    print(f"📐 ⚠️  NOTE: Mesh vertices use NO stride, but CT bounds account for stride! This may cause coordinate mismatch.")
 
     raw_path  = os.path.join(output_dir, "ct_volume.bytes")
     meta_path = os.path.join(output_dir, "ct_volume.json")
@@ -248,8 +376,13 @@ def main(ct_path, output_dir, segmentation_task="heart"):
     print(f"--- Running first task '{first_task}' to establish coordinate system ---")
     seg_data_for_affine, affine_for_save = run_totalsegmentator(ct_path, task=first_task, fast=False)
     print(f"--- Using affine from '{first_task}' for all exported files ---")
+    
+    # Debug: Log segmentation data dimensions
+    print(f"📐 Segmentation data shape: {seg_data_for_affine.shape} (should match original CT volume)")
+    print(f"📐 Segmentation affine:\n{affine_for_save}")
 
     # --- Export the 3D volume texture (once), using the SAME affine as meshes ---
+    # CRITICAL: Pass segmentation data shape to ensure CT bounds match segmentation dimensions
     if EXPORT_VOLUME_3DTEX:
         export_volume_3dtex(
             ct_path,
@@ -258,7 +391,8 @@ def main(ct_path, output_dir, segmentation_task="heart"):
             hu_max=VOLUME_HU_MAX,
             max_dim=VOLUME_MAX_DIM,
             use_r8=VOLUME_FORMAT_R8,
-            affine_override=affine_for_save  # <— ensures ct_bounds match OBJ vertices
+            affine_override=affine_for_save,  # <— ensures ct_bounds match OBJ vertices
+            segmentation_shape=seg_data_for_affine.shape  # Pass segmentation dimensions
         )
 
     print("🧹 Clearing old OBJ files...")
@@ -320,29 +454,69 @@ def main(ct_path, output_dir, segmentation_task="heart"):
             try:
                 smoothed = gaussian_filter(mask.astype(np.float32), sigma=SMOOTH_SIGMA)
                 
-                # --- THIS IS THE FIX ---
+                # --- MINIMAL PROCESSING: Preserve exact vertex positions from marching cubes ---
                 # Run marching cubes on VOXEL INDICES (spacing=1,1,1)
+                # NOTE: marching_cubes returns vertices in array order (Z, Y, X) for a (Z, Y, X) array
                 verts, faces, _, _ = measure.marching_cubes(
                     smoothed, level=0.5, 
                     spacing=(1.0, 1.0, 1.0), # <-- Generate verts in voxel space
                     step_size=MARCHING_STEP, allow_degenerate=False
                 )
-                # --- END FIX ---
                 
-                mesh = trimesh.Trimesh(vertices=verts, faces=faces, process=False)
-
-                if TAUBIN_OK and TAUBIN_ITERS > 0:
-                    try:
-                        filter_taubin(mesh, lamb=0.5, nu=-0.53, iterations=int(TAUBIN_ITERS))
-                    except Exception as e:
-                        print(f"⚠️ Taubin smoothing skipped: {e}")
-
-                # Unwrap the VOXEL-SPACE mesh
-                mesh_uv, uvs = unwrap_with_xatlas(mesh)
+                # CRITICAL FIX: marching_cubes returns vertices in array order (Z, Y, X)
+                # but the affine matrix expects (X, Y, Z) coordinates
+                # Reorder from (Z, Y, X) to (X, Y, Z)
+                # verts[:, 0] is Z, verts[:, 1] is Y, verts[:, 2] is X
+                verts_xyz = np.column_stack([verts[:, 2], verts[:, 1], verts[:, 0]])  # (X, Y, Z)
+                
+                # Create mesh from marching cubes output (vertices in voxel space, now in X,Y,Z order)
+                mesh = trimesh.Trimesh(vertices=verts_xyz, faces=faces, process=False)
+                
+                # Debug: Log original voxel space vertex positions (in X,Y,Z order)
+                if len(mesh.vertices) > 0:
+                    vert_min_voxel = np.min(mesh.vertices, axis=0)
+                    vert_max_voxel = np.max(mesh.vertices, axis=0)
+                    print(f"📐 '{label_name}' vertices (voxel space, X,Y,Z): min=({vert_min_voxel[0]:.1f}, {vert_min_voxel[1]:.1f}, {vert_min_voxel[2]:.1f}), max=({vert_max_voxel[0]:.1f}, {vert_max_voxel[1]:.1f}, {vert_max_voxel[2]:.1f})")
+                    # Also log in original Z,Y,X order for reference
+                    vert_min_zyx = np.min(verts, axis=0)
+                    vert_max_zyx = np.max(verts, axis=0)
+                    print(f"📐 '{label_name}' vertices (voxel space, Z,Y,X - original): min=({vert_min_zyx[0]:.1f}, {vert_min_zyx[1]:.1f}, {vert_min_zyx[2]:.1f}), max=({vert_max_zyx[0]:.1f}, {vert_max_zyx[1]:.1f}, {vert_max_zyx[2]:.1f})")
+                
+                # Debug: Log affine matrix being used
+                print(f"📐 '{label_name}' using affine matrix:\n{affine}")
+                
+                # Apply affine transform IMMEDIATELY to preserve exact CT positions
+                # Transform vertices from voxel space (X,Y,Z) to world space
+                verts_h = np.c_[mesh.vertices, np.ones((len(mesh.vertices), 1), dtype=np.float32)]
+                mesh.vertices = (affine @ verts_h.T).T[:, :3].astype(np.float32)
+                
+                # Debug: Test a sample vertex transformation
+                if len(mesh.vertices) > 0:
+                    test_voxel = np.array([vert_min_voxel[0], vert_min_voxel[1], vert_min_voxel[2], 1.0])
+                    test_world = (affine @ test_voxel)[:3]
+                    print(f"📐 '{label_name}' test: voxel ({vert_min_voxel[0]:.1f}, {vert_min_voxel[1]:.1f}, {vert_min_voxel[2]:.1f}) -> world ({test_world[0]:.2f}, {test_world[1]:.2f}, {test_world[2]:.2f})")
+                
+                # Debug: Log world space vertex positions after affine
+                if len(mesh.vertices) > 0:
+                    vert_min_world = np.min(mesh.vertices, axis=0)
+                    vert_max_world = np.max(mesh.vertices, axis=0)
+                    vert_center_world = np.mean(mesh.vertices, axis=0)
+                    print(f"📐 '{label_name}' vertices (world space, after affine): min=({vert_min_world[0]:.2f}, {vert_min_world[1]:.2f}, {vert_min_world[2]:.2f}), max=({vert_max_world[0]:.2f}, {vert_max_world[1]:.2f}, {vert_max_world[2]:.2f}), center=({vert_center_world[0]:.2f}, {vert_center_world[1]:.2f}, {vert_center_world[2]:.2f})")
+                
+                # Minimal cleaning: only remove degenerate faces, preserve all vertices
+                mesh = clean_and_orient(mesh, minimal=True)
+                
+                # Skip UV unwrapping to preserve exact vertex positions
+                # xatlas duplicates vertices at seams, which changes vertex positions
+                # Instead, generate simple planar UVs that don't modify geometry
+                print(f"📐 '{label_name}': Generating simple UVs (no vertex duplication)")
+                uvs = generate_simple_uvs(mesh)
+                mesh_uv = mesh  # Use original mesh, no vertex duplication
+                
                 out_obj = os.path.join(output_dir, f"{label_name}.obj")
                 
-                # Save, passing the VOXEL-SPACE mesh and the AFFINE to transform it
-                save_obj_with_uvs_only(mesh_uv, uvs, out_obj, affine=affine)
+                # Save mesh (vertices already in world space, no affine transform needed)
+                save_obj_with_uvs_only(mesh_uv, uvs, out_obj, affine=None)
 
                 processed_names.add(lname)
 
