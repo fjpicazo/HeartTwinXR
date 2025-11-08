@@ -108,8 +108,12 @@ public class RuntimeCtScanLoader : MonoBehaviour
             return -1;
         }
 
+        // Extract mesh from imported GameObject
+        // The mesh vertices are in local space relative to the imported GameObject
+        // The group centering system in CTObjectManager will handle positioning
         Mesh mesh = mf.sharedMesh;
         string name = Path.GetFileNameWithoutExtension(filePath);
+        
         int id = CTObjectManager.Instance.SpawnCTObject(name, mesh, null, Path.GetDirectoryName(filePath));
 
         Destroy(imported);

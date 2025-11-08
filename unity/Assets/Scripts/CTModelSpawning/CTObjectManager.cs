@@ -16,6 +16,9 @@ public class CTObjectManager : MonoBehaviour
 
     [Header("Parents")]
     public GameObject ctRootParent;
+    
+    [Header("Group Centering")]
+    public Transform groupSpawnPosition; // Configurable spawn position for groups (defaults to origin if null)
 
     // === IDs / Mappings ===
     private int nextID = 0;
@@ -31,6 +34,14 @@ public class CTObjectManager : MonoBehaviour
     private readonly Dictionary<int, int> parentOf = new();
     // rootOf[anyId] = root id for the group
     private readonly Dictionary<int, int> rootOf = new();
+    
+    // === Group Centering ===
+    // Track group parents for each folder path
+    private readonly Dictionary<string, GameObject> folderToGroupParent = new();
+    // Track combined bounds for each folder
+    private readonly Dictionary<string, Bounds> folderToCombinedBounds = new();
+    // Track objects in each folder group
+    private readonly Dictionary<string, List<GameObject>> folderToObjects = new();
 
     private void Awake()
     {
@@ -42,6 +53,90 @@ public class CTObjectManager : MonoBehaviour
     }
 
     // ======================================================================
+    // GROUP PARENT MANAGEMENT
+    // ======================================================================
+
+    /// <summary>
+    /// Get or create a group parent GameObject for a folder path
+    /// </summary>
+    private GameObject GetOrCreateGroupParent(string folderPath)
+    {
+        if (string.IsNullOrEmpty(folderPath))
+        {
+            return ctRootParent;
+        }
+
+        // Check if group parent already exists
+        if (folderToGroupParent.TryGetValue(folderPath, out GameObject existingParent))
+        {
+            if (existingParent != null)
+                return existingParent;
+            else
+                folderToGroupParent.Remove(folderPath);
+        }
+
+        // Create new group parent
+        string folderName = System.IO.Path.GetFileName(folderPath);
+        if (string.IsNullOrEmpty(folderName))
+            folderName = "Unknown_Group";
+
+        GameObject groupParent = new GameObject($"{folderName}_Group");
+        groupParent.transform.SetParent(ctRootParent.transform, false);
+        
+        // Start at origin - we'll center it after objects are added
+        groupParent.transform.position = Vector3.zero;
+
+        folderToGroupParent[folderPath] = groupParent;
+        folderToObjects[folderPath] = new List<GameObject>();
+        folderToCombinedBounds[folderPath] = new Bounds(Vector3.zero, Vector3.zero);
+
+        Debug.Log($"📦 Created group parent: {folderName}_Group");
+        return groupParent;
+    }
+
+    /// <summary>
+    /// Update group parent position based on combined bounds to center the group
+    /// </summary>
+    private void UpdateGroupParentPosition(string folderPath)
+    {
+        if (string.IsNullOrEmpty(folderPath) || !folderToGroupParent.TryGetValue(folderPath, out GameObject groupParent))
+            return;
+
+        if (!folderToObjects.TryGetValue(folderPath, out var objects) || objects.Count == 0)
+            return;
+
+        // Calculate combined bounds from all objects in the group (in world space)
+        Bounds combinedBounds = MeshBoundsCalculator.CalculateCombinedBoundsFromObjects(objects);
+        
+        if (combinedBounds.size == Vector3.zero)
+            return;
+
+        // Get target spawn position
+        Vector3 targetPosition = groupSpawnPosition != null ? groupSpawnPosition.position : Vector3.zero;
+
+        // Calculate the offset needed to move the group parent so that the combined bounds center is at target position
+        // The bounds center is in world space, so we calculate the offset from current parent position
+        Vector3 currentBoundsCenter = combinedBounds.center;
+        Vector3 currentParentPos = groupParent.transform.position;
+        
+        // The offset from parent to bounds center (in world space, accounting for parent position)
+        Vector3 parentToBoundsCenter = currentBoundsCenter - currentParentPos;
+        
+        // We want bounds center at target, so parent should be at target - parentToBoundsCenter
+        Vector3 newParentPosition = targetPosition - parentToBoundsCenter;
+        
+        // Update group parent position
+        // This moves all child objects with it, maintaining their relative positions
+        groupParent.transform.position = newParentPosition;
+
+        // Verify: recalculate bounds after moving (they should now be centered at target position)
+        combinedBounds = MeshBoundsCalculator.CalculateCombinedBoundsFromObjects(objects);
+        folderToCombinedBounds[folderPath] = combinedBounds;
+
+        Debug.Log($"📍 Updated group parent for {folderPath}: parent pos = {newParentPosition}, bounds center = {combinedBounds.center}, target = {targetPosition}");
+    }
+
+    // ======================================================================
     // SPAWN HELPERS (overloads accept an optional ctPathOrFolder)
     // ======================================================================
 
@@ -50,7 +145,10 @@ public class CTObjectManager : MonoBehaviour
     {
         if (!prefab) return -1;
 
-        GameObject obj = Instantiate(prefab, ctRootParent.transform);
+        // Get or create group parent for this folder
+        GameObject parent = GetOrCreateGroupParent(ctPathOrFolder);
+        
+        GameObject obj = Instantiate(prefab, parent.transform);
         if (!string.IsNullOrEmpty(name)) obj.name = name;
 
         var mr = obj.GetComponentInChildren<Renderer>(true);
@@ -58,6 +156,14 @@ public class CTObjectManager : MonoBehaviour
             MaterialManager.Instance?.ApplyMaterial(obj, obj.name);
 
         RegisterCTObject(obj, ctPathOrFolder);
+        
+        // Add to group tracking and update group position
+        if (!string.IsNullOrEmpty(ctPathOrFolder))
+        {
+            folderToObjects[ctPathOrFolder].Add(obj);
+            UpdateGroupParentPosition(ctPathOrFolder);
+        }
+        
         return GetIdByObject(obj);
     }
 
@@ -65,9 +171,21 @@ public class CTObjectManager : MonoBehaviour
     public int SpawnCTObject(string name, Mesh mesh, Material mat, string ctPathOrFolder)
     {
         Material[] mats = (mat != null) ? new[] { mat } : null;
-        GameObject obj = SpawnCTObjectInternal(name, mesh, ctRootParent, mats, false);
+        
+        // Get or create group parent for this folder
+        GameObject parent = GetOrCreateGroupParent(ctPathOrFolder);
+        
+        GameObject obj = SpawnCTObjectInternal(name, mesh, parent, mats, false);
 
         RegisterCTObject(obj, ctPathOrFolder);
+        
+        // Add to group tracking and update group position
+        if (!string.IsNullOrEmpty(ctPathOrFolder))
+        {
+            folderToObjects[ctPathOrFolder].Add(obj);
+            UpdateGroupParentPosition(ctPathOrFolder);
+        }
+        
         return GetIdByObject(obj);
     }
 
@@ -93,12 +211,12 @@ public class CTObjectManager : MonoBehaviour
     {
         if (!parent) parent = ctRootParent;
 
-        // Keep your flat hierarchy: always instantiate under the root parent
+        // Instantiate as child of the provided parent (group parent or ctRootParent)
         GameObject obj = Instantiate(
             ctObjectBasePrefab,
             parent.transform.position,
             parent.transform.rotation,
-            ctRootParent.transform
+            parent.transform
         );
         obj.name = name;
 
@@ -274,6 +392,9 @@ public class CTObjectManager : MonoBehaviour
             return;
         }
 
+        // Get folder path before deletion for group cleanup
+        string folderPath = objectIdToPath.TryGetValue(id, out var path) ? path : null;
+
         bool isRoot = parentOf.TryGetValue(id, out var pid) ? (pid == -1) : true;
 
         // Collect all IDs to delete
@@ -313,6 +434,18 @@ public class CTObjectManager : MonoBehaviour
             }
         }
 
+        // Remove objects from group tracking before deletion
+        if (!string.IsNullOrEmpty(folderPath) && folderToObjects.TryGetValue(folderPath, out var objects))
+        {
+            foreach (int cur in toDelete)
+            {
+                if (idToObject.TryGetValue(cur, out var go) && go)
+                {
+                    objects.Remove(go);
+                }
+            }
+        }
+
         // Bottom-up cleanup (objects before maps is fine since we hold their ids)
         foreach (int cur in toDelete)
         {
@@ -332,6 +465,45 @@ public class CTObjectManager : MonoBehaviour
 
         // Also prune the root's bucket if we deleted a root (safe even if not present)
         idToChildren.Remove(id);
+
+        // Handle group cleanup after objects are deleted
+        if (!string.IsNullOrEmpty(folderPath))
+        {
+            CleanupGroupParent(folderPath);
+        }
+    }
+
+    /// <summary>
+    /// Clean up group parent after objects are removed
+    /// </summary>
+    private void CleanupGroupParent(string folderPath)
+    {
+        if (string.IsNullOrEmpty(folderPath) || !folderToObjects.TryGetValue(folderPath, out var objects))
+            return;
+
+        // Remove null entries from the list
+        objects.RemoveAll(obj => obj == null);
+
+        if (objects.Count == 0)
+        {
+            // Last object removed - delete group parent
+            if (folderToGroupParent.TryGetValue(folderPath, out GameObject groupParent))
+            {
+                if (groupParent != null)
+                {
+                    Debug.Log($"🗑️ Deleting empty group parent: {groupParent.name}");
+                    Destroy(groupParent);
+                }
+                folderToGroupParent.Remove(folderPath);
+            }
+            folderToObjects.Remove(folderPath);
+            folderToCombinedBounds.Remove(folderPath);
+        }
+        else
+        {
+            // Objects remain - recalculate group position
+            UpdateGroupParentPosition(folderPath);
+        }
     }
 
     private void InternalDeleteObject(GameObject obj)
