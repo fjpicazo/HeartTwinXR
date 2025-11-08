@@ -30,12 +30,13 @@ except Exception:
 # ===============================
 SMOOTH_SIGMA   = 1.0
 MARCHING_STEP  = 2
+GEOM_TAUBIN_ITERS = 3   # light smoothing on actual geometry before unwrap (option b)
 
 # Use proxy smoothing ONLY for UV unwrap proxy (does NOT move real verts)
-UV_PROXY_TAUBIN_ITERS = 6     # matches your “good UVs” script spirit
+UV_PROXY_TAUBIN_ITERS = 6     # enable proxy smoothing to reduce UV micro-islands
 UV_PROXY_TAUBIN_LAMB  = 0.5
 UV_PROXY_TAUBIN_NU    = -0.53
-UV_PROXY_NORMALIZE    = True  # normalize proxy to unit cube for nicer charts
+UV_PROXY_NORMALIZE    = False # disable proxy normalization to keep straight UV lines
 
 # ===============================
 # 3D Texture Export Config
@@ -127,8 +128,10 @@ def unwrap_with_xatlas_voxel_preserve_positions(mesh_voxel_zyx: trimesh.Trimesh)
     if not XATLAS_OK or len(mesh_voxel_zyx.vertices) == 0 or len(mesh_voxel_zyx.faces) == 0:
         raise RuntimeError("xatlas unavailable or mesh empty")
 
+    # Build a smoothed proxy for unwrap to reduce tiny UV islands (positions only).
     proxy = _make_uv_proxy(mesh_voxel_zyx)
 
+    # Run xatlas on the proxy (faces/indices identical), then expand with ORIGINAL verts.
     vmapping, new_indices, uvs = xatlas.parametrize(
         proxy.vertices.astype(np.float32),
         proxy.faces.astype(np.int32)
@@ -403,10 +406,39 @@ def main(ct_path, output_dir, segmentation_task="heart"):
                 # Minimal clean BEFORE unwrap (no welding; preserve indices)
                 mesh_voxel_zyx = clean_and_orient(mesh_voxel_zyx, minimal=True)
 
-                # ✅ Unwrap in voxel space using a PROXY (smoothed/normalized)
+                # ✨ Option (b): Lightly smooth the ACTUAL geometry before unwrap
+                if TAUBIN_OK and GEOM_TAUBIN_ITERS > 0:
+                    try:
+                        vmin0 = mesh_voxel_zyx.vertices.min(axis=0) if len(mesh_voxel_zyx.vertices) else None
+                        vmax0 = mesh_voxel_zyx.vertices.max(axis=0) if len(mesh_voxel_zyx.vertices) else None
+                        filter_taubin(mesh_voxel_zyx, lamb=0.5, nu=-0.53, iterations=int(GEOM_TAUBIN_ITERS))
+                        if vmin0 is not None and vmax0 is not None:
+                            vmin1 = mesh_voxel_zyx.vertices.min(axis=0)
+                            vmax1 = mesh_voxel_zyx.vertices.max(axis=0)
+                            print(f"🎛️  Taubin (iters={GEOM_TAUBIN_ITERS}) AABB before→after: "
+                                  f"[{vmin0[0]:.1f},{vmin0[1]:.1f},{vmin0[2]:.1f}]→[{vmin1[0]:.1f},{vmin1[1]:.1f},{vmin1[2]:.1f}], "
+                                  f"[{vmax0[0]:.1f},{vmax0[1]:.1f},{vmax0[2]:.1f}]→[{vmax1[0]:.1f},{vmax1[1]:.1f},{vmax1[2]:.1f}]")
+                    except Exception as e:
+                        print(f"⚠️ Geom Taubin smoothing skipped: {e}")
+
+                # ✅ Unwrap directly on the smoothed geometry (voxel space)
                 try:
-                    mesh_uv_voxel_zyx, uvs = unwrap_with_xatlas_voxel_preserve_positions(mesh_voxel_zyx)
-                    print(f"📐 '{label_name}': xatlas UVs generated in voxel space (proxy-assisted; seams duplicated)")
+                    vmapping, new_indices, uvs = xatlas.parametrize(
+                        mesh_voxel_zyx.vertices.astype(np.float32),
+                        mesh_voxel_zyx.faces.astype(np.int32)
+                    )
+                    mesh_uv_voxel_zyx = trimesh.Trimesh(
+                        vertices=mesh_voxel_zyx.vertices[vmapping],
+                        faces=new_indices,
+                        process=False
+                    )
+                    repair.fix_normals(mesh_uv_voxel_zyx)
+                    # Normalize UVs to [0,1]
+                    uv_min = uvs.min(axis=0)
+                    uv_max = uvs.max(axis=0)
+                    uv_rng = np.maximum(uv_max - uv_min, 1e-8)
+                    uvs = ((uvs - uv_min) / uv_rng).astype(np.float32)
+                    print(f"📐 '{label_name}': xatlas UVs generated on smoothed geometry (direct; seams duplicated)")
                 except Exception as e:
                     print(f"⚠️ xatlas failed ({e}); falling back to simple planar UVs")
                     mesh_uv_voxel_zyx = mesh_voxel_zyx
@@ -417,6 +449,23 @@ def main(ct_path, output_dir, segmentation_task="heart"):
                 if len(mesh_uv_voxel_zyx.vertices) > 0:
                     v = mesh_uv_voxel_zyx.vertices
                     mesh_uv_voxel_zyx.vertices = np.column_stack([v[:, 2], v[:, 1], v[:, 0]])
+
+                # 🔎 Verification: compute world-space bounds (without mutating the mesh)
+                try:
+                    if len(mesh_uv_voxel_zyx.vertices) > 0:
+                        v_local = mesh_uv_voxel_zyx.vertices.astype(np.float32)
+                        v_local_h = np.c_[v_local, np.ones((len(v_local), 1), dtype=np.float32)]
+                        v_world = (affine @ v_local_h.T).T[:, :3]
+                        vmin_w = v_world.min(axis=0)
+                        vmax_w = v_world.max(axis=0)
+                        vcenter_w = v_world.mean(axis=0)
+                        print(f"📐 '{label_name}' world-space bounds: "
+                              f"min=({vmin_w[0]:.2f},{vmin_w[1]:.2f},{vmin_w[2]:.2f}), "
+                              f"max=({vmax_w[0]:.2f},{vmax_w[1]:.2f},{vmax_w[2]:.2f}), "
+                              f"center=({vcenter_w[0]:.2f},{vcenter_w[1]:.2f},{vcenter_w[2]:.2f})")
+                    print(f"🎛️  UVs count: {len(uvs)} ; verts (expanded) count: {len(mesh_uv_voxel_zyx.vertices)}")
+                except Exception as e:
+                    print(f"⚠️ Verification logging failed: {e}")
 
                 out_obj = os.path.join(output_dir, f"{label_name}.obj")
 
