@@ -10,17 +10,21 @@ public class ZoomManager : MonoBehaviour
     [Header("Scale Settings")]
     public float minScale = 0.01f;
     public float maxScale = 0.1f;
+    public float startingScale = 0.05f;
 
     private void Start()
     {
         if (scaleSlider != null)
         {
+            // Listen for changes
+            scaleSlider.onValueChanged.AddListener(OnSliderValueChanged);
+
             // Ensure slider goes from 0 to 1
             scaleSlider.minValue = 0;
             scaleSlider.maxValue = 1;
+            scaleSlider.value = (startingScale - minScale) / (maxScale - minScale);
 
-            // Listen for changes
-            scaleSlider.onValueChanged.AddListener(OnSliderValueChanged);
+ 
         }
     }
 
@@ -35,7 +39,7 @@ public class ZoomManager : MonoBehaviour
     {
         if (scaleSlider != null)
         {
-            scaleSlider.value = 0; // Reset slider to minimum
+            scaleSlider.value = (startingScale - minScale) / (maxScale - minScale);; // Reset slider to starting scale
         }
     }
 }

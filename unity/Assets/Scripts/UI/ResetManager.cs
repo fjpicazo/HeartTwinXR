@@ -9,11 +9,15 @@ public class ResetManager : MonoBehaviour
 
     public void ResetAll()
     {
-        foreach (Transform obj in targetFolder.transform)
+        // Resets transforms of all ct objects in the target folder
+        foreach (Transform obj in targetFolder.transform) // Iterate through all ct folder parents
         {
-            obj.localPosition = Vector3.zero;
-            obj.localRotation = Quaternion.identity;
-            obj.localScale = Vector3.one;
+            foreach (Transform child in obj) // Iterate through all ct objects in the folder
+            {
+                child.localPosition = Vector3.zero;
+                child.localRotation = Quaternion.identity;
+            }
+            
         }
 
         // Reset opacity via manager
