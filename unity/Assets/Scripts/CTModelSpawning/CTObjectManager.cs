@@ -1,6 +1,8 @@
 // ======================= CTObjectManager.cs =======================
 using UnityEngine;
 using System.Collections.Generic;
+using System.IO;
+using Dummiesman;
 
 public class CTObjectManager : MonoBehaviour
 {
@@ -40,6 +42,8 @@ public class CTObjectManager : MonoBehaviour
     private readonly Dictionary<string, GameObject> folderToGroupParent = new();
     // Track objects in each folder group
     private readonly Dictionary<string, List<GameObject>> folderToObjects = new();
+    // Track if bounds have been computed for each folder (to avoid recomputation)
+    private readonly HashSet<string> folderBoundsComputed = new();
 
     private void Awake()
     {
@@ -56,6 +60,8 @@ public class CTObjectManager : MonoBehaviour
 
     /// <summary>
     /// Get or create a group parent GameObject for a folder path
+    /// On first creation, calculates bounds from ALL files in folder and sets position ONCE
+    /// Position is NEVER updated after initialization
     /// </summary>
     private GameObject GetOrCreateGroupParent(string folderPath)
     {
@@ -73,22 +79,27 @@ public class CTObjectManager : MonoBehaviour
                 folderToGroupParent.Remove(folderPath);
         }
 
-        // Create new group parent
+        // Create new group parent - start at origin temporarily
         string folderName = System.IO.Path.GetFileName(folderPath);
         if (string.IsNullOrEmpty(folderName))
             folderName = "Unknown_Group";
 
         GameObject groupParent = new GameObject($"{folderName}_Group");
         groupParent.transform.SetParent(ctRootParent.transform, false);
-        
-        // Start at origin - we'll center it after objects are added
-        groupParent.transform.position = Vector3.zero;
         groupParent.transform.localScale = Vector3.one; // Ensure group parent has uniform scale
-
+        
+        // Initialize folder tracking
         folderToGroupParent[folderPath] = groupParent;
         folderToObjects[folderPath] = new List<GameObject>();
 
-        Debug.Log($"📦 Created group parent: {folderName}_Group");
+        // Calculate bounds from ALL files in folder and set position ONCE
+        // This happens BEFORE any objects are spawned, so position is set correctly from the start
+        if (!folderBoundsComputed.Contains(folderPath))
+        {
+            InitializeGroupParentPosition(folderPath, groupParent);
+        }
+
+        Debug.Log($"📦 Created group parent: {folderName}_Group at position {groupParent.transform.position}");
         return groupParent;
     }
 
@@ -111,48 +122,196 @@ public class CTObjectManager : MonoBehaviour
 
 
     /// <summary>
-    /// Update group parent position based on combined bounds to align back-right corner with spawn position
-    /// The back-right corner represents the back-right location of the bounding rectangle around all objects
+    /// Initialize group parent position based on bounds from ALL files in folder
+    /// Simple: Calculate where objects are, find where they should be, move parent
     /// </summary>
-    private void UpdateGroupParentPosition(string folderPath)
+    private void InitializeGroupParentPosition(string folderPath, GameObject groupParent)
     {
-        if (string.IsNullOrEmpty(folderPath) || !folderToGroupParent.TryGetValue(folderPath, out GameObject groupParent))
+        if (string.IsNullOrEmpty(folderPath) || groupParent == null)
             return;
 
-        if (!folderToObjects.TryGetValue(folderPath, out var objects) || objects.Count == 0)
+        if (folderBoundsComputed.Contains(folderPath))
             return;
 
-        // Calculate combined bounds from all objects in the group (in world space)
-        // This creates a bounding rectangle around all items in the folder
-        Bounds combinedBounds = MeshBoundsCalculator.CalculateCombinedBoundsFromObjects(objects);
+        // Calculate bounds from ALL files/prefabs (group parent is currently at origin)
+        Bounds combinedBounds = CalculateBoundsFromAllFilesInFolder(folderPath, groupParent);
         
+        // If no .obj files found, bounds will be zero - we'll calculate from first spawned object instead
         if (combinedBounds.size == Vector3.zero)
+        {
+            Debug.Log($"📦 No .obj files in {folderPath}, will calculate bounds from first spawned object");
+            // Don't mark as computed yet - we'll compute when first object is spawned
             return;
+        }
 
-        // Get target spawn position (this will be the back-right corner position)
-        Vector3 targetPosition = groupSpawnPosition != null ? groupSpawnPosition.position : Vector3.zero;
-
-        // Get the back-right corner of the combined bounds (in world space)
-        // Back-right corner: max X (right), min Y (bottom), max Z (back)
-        // This creates a bounding rectangle, and the back-right corner is the rightmost, bottommost, and backmost point
-        Vector3 backRightCorner = MeshBoundsCalculator.GetBackRightCorner(combinedBounds);
-        
-        // Calculate how much we need to move the group so the back-right corner aligns with target
-        // Since all objects are children of groupParent, moving the parent moves all children
-        // The offset is simply the difference between target and current back-right corner position
-        Vector3 offset = targetPosition - backRightCorner;
-        
-        // Update group parent position by the calculated offset
-        // This moves all child objects with it, maintaining their relative positions
-        groupParent.transform.position = groupParent.transform.position + offset;
-        
-        // Log the result for debugging
-        Vector3 finalBackRight = MeshBoundsCalculator.GetBackRightCorner(MeshBoundsCalculator.CalculateCombinedBoundsFromObjects(objects));
-        Debug.Log($"📍 Updated group parent for {folderPath}: moved by {offset}, back-right corner = {finalBackRight}, target = {targetPosition}");
+        // Set position based on calculated bounds
+        SetGroupParentPositionFromBounds(groupParent, combinedBounds, folderPath);
+        folderBoundsComputed.Add(folderPath);
     }
 
     /// <summary>
-    /// Add an object to folder group tracking and update group position
+    /// Set group parent position based on calculated bounds
+    /// </summary>
+    private void SetGroupParentPositionFromBounds(GameObject groupParent, Bounds bounds, string folderPath)
+    {
+        // Where we want the back-right corner to be (world space)
+        Vector3 targetPos = groupSpawnPosition != null ? groupSpawnPosition.position : Vector3.zero;
+        
+        // Where the back-right corner currently is (world space)
+        Vector3 currentCorner = MeshBoundsCalculator.GetBackRightCorner(bounds);
+        
+        // How much to move the group parent in world space
+        Vector3 worldOffset = targetPos - currentCorner;
+        
+        // Convert world offset to local offset relative to ctRootParent
+        Vector3 currentWorldPos = groupParent.transform.position;
+        Vector3 newWorldPos = currentWorldPos + worldOffset;
+        
+        // Convert to local position relative to parent
+        if (groupParent.transform.parent != null)
+        {
+            groupParent.transform.localPosition = groupParent.transform.parent.InverseTransformPoint(newWorldPos);
+        }
+        else
+        {
+            groupParent.transform.position = newWorldPos;
+        }
+        
+        Debug.Log($"✅ {Path.GetFileName(folderPath)}: corner at {currentCorner}, target {targetPos}, moved parent by {worldOffset} to worldPos {groupParent.transform.position}, localPos {groupParent.transform.localPosition}");
+    }
+
+    /// <summary>
+    /// Calculate combined bounds from all .obj files and prefabs in a folder
+    /// Simple: Load each file/prefab, create temp object, get bounds, combine them
+    /// </summary>
+    private Bounds CalculateBoundsFromAllFilesInFolder(string folderPath, GameObject groupParent)
+    {
+        List<GameObject> tempObjects = new List<GameObject>();
+
+        // First, try .obj files
+        if (Directory.Exists(folderPath))
+        {
+            string[] objFiles = Directory.GetFiles(folderPath, "*.obj");
+            foreach (string objFile in objFiles)
+            {
+                try
+                {
+                    GameObject loaded = new OBJLoader().Load(objFile);
+                    if (loaded == null) continue;
+
+                    MeshFilter mf = loaded.GetComponentInChildren<MeshFilter>();
+                    if (mf == null || mf.sharedMesh == null)
+                    {
+                        Destroy(loaded);
+                        continue;
+                    }
+
+                    // Create temp object same way as SpawnCTObjectInternal
+                    GameObject tempObj = Instantiate(ctObjectBasePrefab, groupParent.transform);
+                    tempObj.transform.localPosition = Vector3.zero;
+                    tempObj.transform.localRotation = Quaternion.identity;
+                    tempObj.transform.localScale = Vector3.one;
+
+                    Transform renderChild = GetOrCreateImmediateChild(tempObj.transform, "RenderChild");
+                    MeshFilter tempMf = renderChild.gameObject.AddComponent<MeshFilter>();
+                    MeshRenderer tempMr = renderChild.gameObject.AddComponent<MeshRenderer>();
+                    tempMf.sharedMesh = mf.sharedMesh;
+                    tempMr.enabled = true;
+
+                    tempObjects.Add(tempObj);
+                    Destroy(loaded);
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogWarning($"⚠️ Failed to load {objFile}: {e.Message}");
+                }
+            }
+        }
+
+        // Also try to get prefabs from OrganLibraryManager (for prefab-only folders or mixed)
+        // Note: We include prefabs even if .obj files exist, in case folder has both
+        tempObjects.AddRange(CalculateBoundsFromPrefabs(folderPath, groupParent));
+
+        if (tempObjects.Count == 0)
+            return new Bounds(Vector3.zero, Vector3.zero);
+
+        // Get combined bounds in world space
+        Bounds bounds = MeshBoundsCalculator.CalculateCombinedBoundsFromObjects(tempObjects);
+
+        // Cleanup
+        foreach (GameObject obj in tempObjects)
+            if (obj != null) Destroy(obj);
+
+        return bounds;
+    }
+
+    /// <summary>
+    /// Calculate bounds from prefabs in OrganLibraryManager for a given folder/group name
+    /// </summary>
+    private List<GameObject> CalculateBoundsFromPrefabs(string folderPath, GameObject groupParent)
+    {
+        List<GameObject> tempObjects = new List<GameObject>();
+        
+        // Try to find OrganLibraryManager and get prefabs for this folder
+        OrganLibraryManager libManager = FindObjectOfType<OrganLibraryManager>();
+        if (libManager == null) return tempObjects;
+
+        // Get the organ name from folder path (folder path might be the organ name for prefabs)
+        string organName = Path.GetFileName(folderPath);
+        if (string.IsNullOrEmpty(organName))
+            organName = folderPath;
+
+        // Check all libraries for this organ group
+        OrganLibraryData[] libraries = { libManager.uploadedLibrary, libManager.preloadedLibrary, libManager.highResLibrary };
+        
+        foreach (var library in libraries)
+        {
+            if (library == null || library.organs == null) continue;
+            
+            foreach (var organGroup in library.organs)
+            {
+                // Match by organ name (exact match) or if folder path ends with organ name
+                bool nameMatches = organGroup.organName == organName;
+                bool pathMatches = !string.IsNullOrEmpty(folderPath) && 
+                                  (folderPath.EndsWith(organGroup.organName) || 
+                                   folderPath.Replace("\\", "/").EndsWith(organGroup.organName));
+                
+                if (!nameMatches && !pathMatches)
+                    continue;
+
+                // Create temp objects from all prefabs in this group
+                foreach (var part in organGroup.parts)
+                {
+                    if (part.organPartPrefab == null) continue;
+
+                    try
+                    {
+                        // Instantiate prefab same way as SpawnCTPrefab (preserves original transforms)
+                        GameObject tempPrefab = Instantiate(part.organPartPrefab, groupParent.transform);
+                        tempPrefab.name = "TempBounds_" + part.organPartName;
+                        tempObjects.Add(tempPrefab);
+                    }
+                    catch (System.Exception e)
+                    {
+                        Debug.LogWarning($"⚠️ Failed to instantiate prefab {part.organPartName}: {e.Message}");
+                    }
+                }
+                
+                // Found the group, no need to check other libraries
+                if (tempObjects.Count > 0)
+                    break;
+            }
+            
+            if (tempObjects.Count > 0)
+                break;
+        }
+
+        return tempObjects;
+    }
+
+    /// <summary>
+    /// Add an object to folder group tracking
+    /// If bounds weren't computed yet (no .obj files), calculate from spawned objects
     /// </summary>
     private void AddObjectToFolderGroup(GameObject obj, string folderPath)
     {
@@ -160,7 +319,20 @@ public class CTObjectManager : MonoBehaviour
             return;
         
         objects.Add(obj);
-        UpdateGroupParentPosition(folderPath);
+        
+        // If bounds weren't computed (no .obj files), calculate from spawned objects
+        if (!folderBoundsComputed.Contains(folderPath) && folderToGroupParent.TryGetValue(folderPath, out GameObject groupParent))
+        {
+            // Calculate bounds from all currently spawned objects
+            Bounds combinedBounds = MeshBoundsCalculator.CalculateCombinedBoundsFromObjects(objects);
+            
+            if (combinedBounds.size != Vector3.zero)
+            {
+                SetGroupParentPositionFromBounds(groupParent, combinedBounds, folderPath);
+                folderBoundsComputed.Add(folderPath);
+                Debug.Log($"✅ Calculated bounds from {objects.Count} spawned objects for {folderPath}");
+            }
+        }
     }
 
     // ======================================================================
@@ -473,6 +645,7 @@ public class CTObjectManager : MonoBehaviour
 
     /// <summary>
     /// Clean up group parent after objects are removed
+    /// Bounds are not recomputed after initial calculation (as per requirement)
     /// </summary>
     private void CleanupGroupParent(string folderPath)
     {
@@ -484,7 +657,7 @@ public class CTObjectManager : MonoBehaviour
 
         if (objects.Count == 0)
         {
-            // Last object removed - delete group parent
+            // Last object removed - delete group parent and clear bounds computation flag
             if (folderToGroupParent.TryGetValue(folderPath, out GameObject groupParent))
             {
                 if (groupParent != null)
@@ -495,12 +668,10 @@ public class CTObjectManager : MonoBehaviour
                 folderToGroupParent.Remove(folderPath);
             }
             folderToObjects.Remove(folderPath);
+            // Clear the bounds computed flag so bounds can be recomputed if objects are added again
+            folderBoundsComputed.Remove(folderPath);
         }
-        else
-        {
-            // Objects remain - recalculate group position
-            UpdateGroupParentPosition(folderPath);
-        }
+        // Note: We don't recompute bounds when objects remain - bounds are computed once and cached
     }
 
     private void InternalDeleteObject(GameObject obj)
