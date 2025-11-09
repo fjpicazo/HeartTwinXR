@@ -1,6 +1,6 @@
 import os, threading, tkinter as tk
 from tkinter import filedialog, messagebox
-import multiprocessing, subprocess, time
+import multiprocessing, subprocess, time, shutil
 
 if __name__ == "__main__":
     multiprocessing.freeze_support()
@@ -20,6 +20,29 @@ def get_exe_path():
 def get_export_folder(case_name):
     return os.path.join(get_repo_root(), "CT_Project", "Build_CT_Models", case_name)
 
+def clear_export_folder(export_folder):
+    """Clear all files in the export folder to ensure a clean slate before processing"""
+    if not os.path.exists(export_folder):
+        return
+    
+    print("🧹 Clearing all files in export folder...")
+    cleared_count = 0
+    for item in os.listdir(export_folder):
+        item_path = os.path.join(export_folder, item)
+        try:
+            if os.path.isfile(item_path):
+                os.remove(item_path)
+                cleared_count += 1
+            elif os.path.isdir(item_path):
+                # Clear subdirectories as well
+                shutil.rmtree(item_path)
+                cleared_count += 1
+        except Exception as e:
+            print(f"⚠️ Could not delete {item}: {e}")
+    
+    if cleared_count > 0:
+        print(f"✅ Cleared {cleared_count} item(s) from export folder")
+
 
 # --------------------------------------------------------------
 #  Main actions
@@ -35,6 +58,10 @@ def browse_file():
     name = os.path.splitext(os.path.basename(path))[0].replace(".nii","")
     export = get_export_folder(name)
     os.makedirs(export, exist_ok=True)
+    
+    # Clear all existing files in the export folder before processing
+    clear_export_folder(export)
+    
     out_txt = os.path.join(export, "classifier_results.txt")
 
     run_in_background(path, export, out_txt)

@@ -304,15 +304,6 @@ def main(ct_path, output_dir, segmentation_task="heart"):
             affine_override=affine_for_save, segmentation_shape=seg_data_for_affine.shape
         )
     
-    # Clear old OBJ files
-    print("🧹 Clearing old OBJ files...")
-    for f in os.listdir(output_dir):
-        if f.lower().endswith(".obj"):
-            try:
-                os.remove(os.path.join(output_dir, f))
-            except Exception as e:
-                print(f"⚠️ Could not delete {f}: {e}")
-    
     # Determine which tasks to run
     task_str = str(segmentation_task).strip().lower()
     if task_str == "heart":
