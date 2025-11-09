@@ -83,6 +83,22 @@ public static class MeshBoundsCalculator
     }
 
     /// <summary>
+    /// Get the back-right-bottom corner of a bounding box
+    /// Back-right-bottom corner: maximum X (right), minimum Y (bottom), maximum Z (back)
+    /// This represents the back-right location of the bounding rectangle
+    /// Note: "Back" uses max Z, which represents the furthest point in the positive Z direction
+    /// </summary>
+    /// <param name="bounds">The bounds to get the corner from</param>
+    /// <returns>Vector3 representing the back-right-bottom corner position</returns>
+    public static Vector3 GetBackRightCorner(Bounds bounds)
+    {
+        // Back = max Z (the furthest point in positive Z direction)
+        // Right = max X (the rightmost point)
+        // Bottom = min Y (the lowest point)
+        return new Vector3(bounds.max.x, bounds.min.y, bounds.max.z);
+    }
+
+    /// <summary>
     /// Calculate combined bounds from a list of GameObjects by finding all mesh renderers
     /// </summary>
     /// <param name="objects">List of GameObjects to calculate combined bounds for</param>

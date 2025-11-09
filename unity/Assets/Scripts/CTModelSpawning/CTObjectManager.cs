@@ -95,7 +95,8 @@ public class CTObjectManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Update group parent position based on combined bounds to center the group
+    /// Update group parent position based on combined bounds to align back-right corner with spawn position
+    /// The back-right corner represents the back-right location of the bounding rectangle around all objects
     /// </summary>
     private void UpdateGroupParentPosition(string folderPath)
     {
@@ -106,34 +107,36 @@ public class CTObjectManager : MonoBehaviour
             return;
 
         // Calculate combined bounds from all objects in the group (in world space)
+        // This creates a bounding rectangle around all items in the folder
         Bounds combinedBounds = MeshBoundsCalculator.CalculateCombinedBoundsFromObjects(objects);
         
         if (combinedBounds.size == Vector3.zero)
             return;
 
-        // Get target spawn position
+        // Get target spawn position (this will be the back-right corner position)
         Vector3 targetPosition = groupSpawnPosition != null ? groupSpawnPosition.position : Vector3.zero;
 
-        // Calculate the offset needed to move the group parent so that the combined bounds center is at target position
-        // The bounds center is in world space, so we calculate the offset from current parent position
-        Vector3 currentBoundsCenter = combinedBounds.center;
-        Vector3 currentParentPos = groupParent.transform.position;
+        // Get the back-right corner of the combined bounds (in world space)
+        // Back-right corner: max X (right), min Y (bottom), max Z (back)
+        // This creates a bounding rectangle, and the back-right corner is the rightmost, bottommost, and backmost point
+        Vector3 backRightCorner = MeshBoundsCalculator.GetBackRightCorner(combinedBounds);
         
-        // The offset from parent to bounds center (in world space, accounting for parent position)
-        Vector3 parentToBoundsCenter = currentBoundsCenter - currentParentPos;
+        // Calculate how much we need to move the group so the back-right corner aligns with target
+        // Since all objects are children of groupParent, moving the parent moves all children
+        // The offset is simply the difference between target and current back-right corner position
+        Vector3 offset = targetPosition - backRightCorner;
         
-        // We want bounds center at target, so parent should be at target - parentToBoundsCenter
-        Vector3 newParentPosition = targetPosition - parentToBoundsCenter;
-        
-        // Update group parent position
+        // Update group parent position by the calculated offset
         // This moves all child objects with it, maintaining their relative positions
-        groupParent.transform.position = newParentPosition;
+        groupParent.transform.position = groupParent.transform.position + offset;
 
-        // Verify: recalculate bounds after moving (they should now be centered at target position)
+        // Recalculate bounds after moving to verify the back-right corner is now at target
         combinedBounds = MeshBoundsCalculator.CalculateCombinedBoundsFromObjects(objects);
         folderToCombinedBounds[folderPath] = combinedBounds;
-
-        Debug.Log($"📍 Updated group parent for {folderPath}: parent pos = {newParentPosition}, bounds center = {combinedBounds.center}, target = {targetPosition}");
+        
+        // Log the result for debugging
+        Vector3 finalBackRight = MeshBoundsCalculator.GetBackRightCorner(combinedBounds);
+        Debug.Log($"📍 Updated group parent for {folderPath}: moved by {offset}, back-right corner = {finalBackRight}, target = {targetPosition}");
     }
 
     // ======================================================================
