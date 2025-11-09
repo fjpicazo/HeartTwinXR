@@ -23,11 +23,11 @@ public class CTObjectManager : MonoBehaviour
     // === IDs / Mappings ===
     private int nextID = 0;
     private readonly Dictionary<int, GameObject> idToObject = new();
+    private readonly Dictionary<GameObject, int> objectToId = new(); // Reverse lookup for O(1) GetIdByObject
     private readonly Dictionary<int, List<GameObject>> idToChildren = new(); // also used as "root bucket"
 
     // Path/Folder bookkeeping (one canonical string per object)
     private readonly Dictionary<int, string> objectIdToPath = new();
-    private readonly Dictionary<string, int> pathRefCounts = new();
 
     // 🔽 NEW: logical ancestry (no Transform parenting required)
     // parentOf[childId] = direct parent id, or -1 for a root
@@ -38,8 +38,6 @@ public class CTObjectManager : MonoBehaviour
     // === Group Centering ===
     // Track group parents for each folder path
     private readonly Dictionary<string, GameObject> folderToGroupParent = new();
-    // Track combined bounds for each folder
-    private readonly Dictionary<string, Bounds> folderToCombinedBounds = new();
     // Track objects in each folder group
     private readonly Dictionary<string, List<GameObject>> folderToObjects = new();
 
@@ -85,14 +83,32 @@ public class CTObjectManager : MonoBehaviour
         
         // Start at origin - we'll center it after objects are added
         groupParent.transform.position = Vector3.zero;
+        groupParent.transform.localScale = Vector3.one; // Ensure group parent has uniform scale
 
         folderToGroupParent[folderPath] = groupParent;
         folderToObjects[folderPath] = new List<GameObject>();
-        folderToCombinedBounds[folderPath] = new Bounds(Vector3.zero, Vector3.zero);
 
         Debug.Log($"📦 Created group parent: {folderName}_Group");
         return groupParent;
     }
+
+    /// <summary>
+    /// Get the group parent GameObject for a given object (if it has a folder path)
+    /// </summary>
+    private GameObject GetGroupParentForObject(GameObject obj)
+    {
+        int objId = GetIdByObject(obj);
+        if (objId == -1) return ctRootParent;
+
+        if (objectIdToPath.TryGetValue(objId, out string folderPath) && !string.IsNullOrEmpty(folderPath))
+        {
+            if (folderToGroupParent.TryGetValue(folderPath, out GameObject groupParent))
+                return groupParent;
+        }
+
+        return ctRootParent;
+    }
+
 
     /// <summary>
     /// Update group parent position based on combined bounds to align back-right corner with spawn position
@@ -129,14 +145,22 @@ public class CTObjectManager : MonoBehaviour
         // Update group parent position by the calculated offset
         // This moves all child objects with it, maintaining their relative positions
         groupParent.transform.position = groupParent.transform.position + offset;
-
-        // Recalculate bounds after moving to verify the back-right corner is now at target
-        combinedBounds = MeshBoundsCalculator.CalculateCombinedBoundsFromObjects(objects);
-        folderToCombinedBounds[folderPath] = combinedBounds;
         
         // Log the result for debugging
-        Vector3 finalBackRight = MeshBoundsCalculator.GetBackRightCorner(combinedBounds);
+        Vector3 finalBackRight = MeshBoundsCalculator.GetBackRightCorner(MeshBoundsCalculator.CalculateCombinedBoundsFromObjects(objects));
         Debug.Log($"📍 Updated group parent for {folderPath}: moved by {offset}, back-right corner = {finalBackRight}, target = {targetPosition}");
+    }
+
+    /// <summary>
+    /// Add an object to folder group tracking and update group position
+    /// </summary>
+    private void AddObjectToFolderGroup(GameObject obj, string folderPath)
+    {
+        if (string.IsNullOrEmpty(folderPath) || !folderToObjects.TryGetValue(folderPath, out var objects))
+            return;
+        
+        objects.Add(obj);
+        UpdateGroupParentPosition(folderPath);
     }
 
     // ======================================================================
@@ -151,22 +175,20 @@ public class CTObjectManager : MonoBehaviour
         // Get or create group parent for this folder
         GameObject parent = GetOrCreateGroupParent(ctPathOrFolder);
         
+        // Instantiate prefab - Unity will preserve the prefab's original local scale
+        // The CT_Model's 0.02 scale is intentional and will affect all objects uniformly
         GameObject obj = Instantiate(prefab, parent.transform);
         if (!string.IsNullOrEmpty(name)) obj.name = name;
+        
+        // Prefab keeps its original scale from the asset (no compensation needed)
+        // The 0.02 scale from CT_Model parent will apply naturally to keep objects small
 
         var mr = obj.GetComponentInChildren<Renderer>(true);
         if (mr && mr.sharedMaterial == null)
             MaterialManager.Instance?.ApplyMaterial(obj, obj.name);
 
         RegisterCTObject(obj, ctPathOrFolder);
-        
-        // Add to group tracking and update group position
-        if (!string.IsNullOrEmpty(ctPathOrFolder))
-        {
-            folderToObjects[ctPathOrFolder].Add(obj);
-            UpdateGroupParentPosition(ctPathOrFolder);
-        }
-        
+        AddObjectToFolderGroup(obj, ctPathOrFolder);
         return GetIdByObject(obj);
     }
 
@@ -181,21 +203,31 @@ public class CTObjectManager : MonoBehaviour
         GameObject obj = SpawnCTObjectInternal(name, mesh, parent, mats, false);
 
         RegisterCTObject(obj, ctPathOrFolder);
-        
-        // Add to group tracking and update group position
-        if (!string.IsNullOrEmpty(ctPathOrFolder))
-        {
-            folderToObjects[ctPathOrFolder].Add(obj);
-            UpdateGroupParentPosition(ctPathOrFolder);
-        }
-        
+        AddObjectToFolderGroup(obj, ctPathOrFolder);
         return GetIdByObject(obj);
     }
 
-    // Mesh → child (logical child; Transform remains under root if you want)
+    // Mesh → child (logical child; placed under group parent, not under target)
     public GameObject SpawnCTObjectChild(string name, Mesh mesh, GameObject parent, Material[] mats)
     {
-        GameObject obj = SpawnCTObjectInternal(name, mesh, parent, mats, true);
+        // Get the group parent for this object's folder path (where it should be placed)
+        GameObject groupParent = GetGroupParentForObject(parent);
+        
+        // Get parent's LOCAL scale (not world scale) - this is what we want to match
+        // Both parent and child are under the same hierarchy (CT_Model with 0.02 scale),
+        // so using local scale ensures they appear the same size
+        Vector3 parentLocalScale = parent.transform.localScale;
+        
+        // Spawn under group parent
+        GameObject obj = SpawnCTObjectInternal(name, mesh, groupParent, mats, true);
+        
+        // Match the parent's local scale so the sliced piece appears the same size
+        // Both objects are in the same hierarchy, so local scale matching = same visual size
+        obj.transform.localScale = parentLocalScale;
+        
+        // Preserve world position and rotation from parent
+        obj.transform.position = parent.transform.position;
+        obj.transform.rotation = parent.transform.rotation;
 
         int parentId = GetIdByObject(parent);
         if (parentId != -1)
@@ -247,12 +279,11 @@ public class CTObjectManager : MonoBehaviour
         {
             var mc = obj.GetComponent<MeshCollider>() ?? obj.AddComponent<MeshCollider>();
             mc.sharedMesh = mf.sharedMesh;
+            // Root objects have scale 1,1,1 - the CT_Model's 0.02 scale will apply naturally
             obj.transform.localScale = Vector3.one;
         }
-        else
-        {
-            obj.transform.localScale = parent.transform.localScale;
-        }
+        // For children, scale is handled by SpawnCTObjectChild to match parent's local scale
+        // Don't set scale here - it will be set after instantiation in SpawnCTObjectChild
 
         return obj;
     }
@@ -285,7 +316,6 @@ public class CTObjectManager : MonoBehaviour
 
         heartBeatController?.AttachOrConfigure(obj);
         materialManager?.RegisterObject(obj, objectIdToPath[id]);
-        Debug.Log(objectIdToPath);
     }
 
     public void RegisterCTObjectChild(GameObject obj, GameObject parent, string ctPathOrFolder)
@@ -321,9 +351,13 @@ public class CTObjectManager : MonoBehaviour
 
     private int EnsureId(GameObject obj)
     {
-        if (!idToObject.ContainsValue(obj))
-            idToObject.Add(nextID++, obj);
-        return GetIdByObject(obj);
+        if (objectToId.TryGetValue(obj, out int existingId))
+            return existingId;
+        
+        int newId = nextID++;
+        idToObject[newId] = obj;
+        objectToId[obj] = newId;
+        return newId;
     }
 
     // ======================================================================
@@ -333,42 +367,9 @@ public class CTObjectManager : MonoBehaviour
     private void BindCtPathToObject(int id, string path)
     {
         if (string.IsNullOrEmpty(path)) return;
-
-        // If previously bound, decrement the old ref count
-        if (objectIdToPath.TryGetValue(id, out var oldPath))
-        {
-            if (pathRefCounts.ContainsKey(oldPath))
-            {
-                pathRefCounts[oldPath] = Mathf.Max(0, pathRefCounts[oldPath] - 1);
-                if (pathRefCounts[oldPath] == 0) pathRefCounts.Remove(oldPath);
-            }
-        }
-
         objectIdToPath[id] = path;
-
-        if (!pathRefCounts.ContainsKey(path))
-            pathRefCounts[path] = 0;
-
-        pathRefCounts[path]++;
     }
 
-    public string GetCtPathForObject(int id)
-        => objectIdToPath.TryGetValue(id, out var p) ? p : null;
-
-    public int GetCtPathRefCount(string pathOrFolder)
-    {
-        string key = pathOrFolder;
-        return pathRefCounts.TryGetValue(key, out var n) ? n : 0;
-    }
-
-    public IReadOnlyList<int> GetObjectIdsForPath(string pathOrFolder)
-    {
-        string key = pathOrFolder;
-        var list = new List<int>();
-        foreach (var kv in objectIdToPath)
-            if (kv.Value == key) list.Add(kv.Key);
-        return list;
-    }
 
     // ======================================================================
     // REMOVE
@@ -376,15 +377,7 @@ public class CTObjectManager : MonoBehaviour
 
     private void UnbindPathForId(int id)
     {
-        if (objectIdToPath.TryGetValue(id, out string previous))
-        {
-            objectIdToPath.Remove(id);
-            if (pathRefCounts.ContainsKey(previous))
-            {
-                pathRefCounts[previous] = Mathf.Max(0, pathRefCounts[previous] - 1);
-                if (pathRefCounts[previous] == 0) pathRefCounts.Remove(previous);
-            }
-        }
+        objectIdToPath.Remove(id);
     }
 
     public void RemoveCTObject(int id)
@@ -455,9 +448,11 @@ public class CTObjectManager : MonoBehaviour
             // unbind path
             UnbindPathForId(cur);
 
+            // Get GameObject once for deletion and reverse dictionary cleanup
             if (idToObject.TryGetValue(cur, out var go) && go)
             {
                 InternalDeleteObject(go);
+                objectToId.Remove(go);
             }
 
             idToObject.Remove(cur);
@@ -500,7 +495,6 @@ public class CTObjectManager : MonoBehaviour
                 folderToGroupParent.Remove(folderPath);
             }
             folderToObjects.Remove(folderPath);
-            folderToCombinedBounds.Remove(folderPath);
         }
         else
         {
@@ -536,8 +530,7 @@ public class CTObjectManager : MonoBehaviour
     public int GetIdByObject(GameObject obj)
     {
         if (!obj) return -1;
-        foreach (var kv in idToObject) if (kv.Value == obj) return kv.Key;
-        return -1;
+        return objectToId.TryGetValue(obj, out int id) ? id : -1;
     }
 
     private static Transform GetOrCreateImmediateChild(Transform parent, string childName)

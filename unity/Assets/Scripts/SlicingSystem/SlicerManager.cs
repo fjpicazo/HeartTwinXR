@@ -214,14 +214,12 @@ public class SlicerManager : MonoBehaviour
                 Destroy(tempUpper);
 
                 // Spawn child via your manager (keeps your components/prefab)
+                // SpawnCTObjectChild now places objects under the group parent automatically
                 Material[] parentsMats = target.GetComponentInChildren<CTVisualTag>().GetSavedMaterials();
                 wrappedTop = ctObjectManager.SpawnCTObjectChild(childName, upMesh, target, parentsMats);
 
                 if (wrappedTop != null)
                 {
-                    if (ParentObject != null) wrappedTop.transform.SetParent(ParentObject.transform, true);
-                    else wrappedTop.transform.SetParent(target.transform.parent, true);
-
                     // Apply full materials array (keeps cap material)
                     var dstMR = wrappedTop.GetComponentInChildren<MeshRenderer>();
                     if (dstMR != null && upMats != null && upMats.Length > 0)
@@ -259,9 +257,6 @@ public class SlicerManager : MonoBehaviour
 
                 if (wrappedBottom != null)
                 {
-                    if (ParentObject != null) wrappedBottom.transform.SetParent(ParentObject.transform, true);
-                    else wrappedBottom.transform.SetParent(target.transform.parent, true);
-
                     var dstMR = wrappedBottom.GetComponentInChildren<MeshRenderer>();
                     if (dstMR != null && loMats != null && loMats.Length > 0)
                         dstMR.sharedMaterials = loMats;
