@@ -5135,7 +5135,7 @@ MonoBehaviour:
   vesselMat: {fileID: 0}
   organMat: {fileID: 0}
   muscleMat: {fileID: 0}
-  defaultMat: {fileID: -3033667219593020291, guid: eb8a6184ae24a234aae2e9bff5315838, type: 3}
+  defaultMat: {fileID: 2100000, guid: f9249cae48fa4b44f9aff796c374e180, type: 2}
 --- !u!114 &751446640
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5148,7 +5148,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 496a93075c1996545a9b8cc77184cb34, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  colorMat: {fileID: -3033667219593020291, guid: 86e9bf3f4520dfe4baf43c3d61d3f2be, type: 3}
+  colorMat: {fileID: 2100000, guid: f9249cae48fa4b44f9aff796c374e180, type: 2}
   palette:
   - {r: 1, g: 0, b: 0, a: 1}
   - {r: 0, g: 1, b: 0, a: 1}

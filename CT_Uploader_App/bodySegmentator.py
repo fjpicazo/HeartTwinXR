@@ -43,6 +43,9 @@ VOLUME_HU_MAX = 2000         # Maximum Hounsfield unit for normalization
 VOLUME_MAX_DIM = 320         # Maximum dimension for downsampling
 VOLUME_FORMAT_R8 = True      # True = 8-bit, False = 16-bit float
 
+# Labels to exclude from total segmentation when using highres heart
+EXCLUDED_LABELS_FROM_TOTAL = ["heart", "aorta", "pulmonary_artery"]
+
 # ===============================
 # TotalSegmentator Wrapper
 # ===============================
@@ -309,17 +312,20 @@ def main(ct_path, output_dir, segmentation_task="heart"):
     if task_str == "heart":
         tasks_to_run = ["heartchambers_highres"]
     elif task_str == "total":
-        tasks_to_run = ["total"]
+        tasks_to_run = ["total", "heartchambers_highres"]
     else:
         tasks_to_run = [t.strip() for t in str(segmentation_task).split(",") if t.strip()]
     
     processed_names = set()
     seeded = {first_task}
     
-    def process_task(task, seg_data, affine):
+    def process_task(task, seg_data, affine, excluded_labels=None):
         """Process segmentation task: extract labels and generate meshes"""
         cmap = class_map.get(task, {})
         print(f"🧩 Processing task '{task}' with {len(cmap)} labels")
+        
+        # Normalize excluded labels to lowercase for case-insensitive matching
+        excluded_lower = [label.lower() for label in (excluded_labels or [])]
         
         # Process each unique label in segmentation
         for label_id in np.unique(seg_data):
@@ -337,8 +343,13 @@ def main(ct_path, output_dir, segmentation_task="heart"):
             if not label_name:
                 label_name = f"{task}_label_{int(label_id)}"
             
-            # Skip if already processed
+            # Skip if excluded
             lname = label_name.lower()
+            if excluded_lower and lname in excluded_lower:
+                print(f"⏭️  Skipping excluded label: {label_name}")
+                continue
+            
+            # Skip if already processed
             if lname in processed_names:
                 continue
             
@@ -392,7 +403,9 @@ def main(ct_path, output_dir, segmentation_task="heart"):
     
     # Process first task (already loaded)
     print(f"--- Processing task '{first_task}' ---")
-    process_task(first_task, seg_data_for_affine, affine_for_save)
+    # Apply exclusions only if processing "total" task
+    excluded_for_first = EXCLUDED_LABELS_FROM_TOTAL if first_task == "total" else None
+    process_task(first_task, seg_data_for_affine, affine_for_save, excluded_labels=excluded_for_first)
     
     # Process remaining tasks
     for task in tasks_to_run:
@@ -400,7 +413,9 @@ def main(ct_path, output_dir, segmentation_task="heart"):
             continue
         print(f"--- Running task '{task}' ---")
         seg_data, _ = run_totalsegmentator(ct_path, task=task, fast=False)
-        process_task(task, seg_data, affine_for_save)
+        # Apply exclusions only if processing "total" task
+        excluded_for_task = EXCLUDED_LABELS_FROM_TOTAL if task == "total" else None
+        process_task(task, seg_data, affine_for_save, excluded_labels=excluded_for_task)
     
     print("✅ All segmentations processed, OBJ files saved.")
     return True
@@ -409,5 +424,5 @@ if __name__ == "__main__":
     ct_path = "scanToObjOutput/input_scan.nii.gz"
     output_dir = "scanToObjOutput/meshes_uv_only"
     # "heart" -> only heartchambers_highres
-    # "total" -> EVERYTHING from 'total'
+    # "total" -> EVERYTHING from 'total' + heartchambers_highres (excludes heart-related labels from total)
     main(ct_path, output_dir, segmentation_task="total")
