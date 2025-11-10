@@ -14,12 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   organName: Heart
   parts:
-  - {fileID: 11400000, guid: f1f798318e155ed4d9d3eefe740ea341, type: 2}
-  - {fileID: 11400000, guid: ff0fe33e8c3ec6e4d819d8886ed9228f, type: 2}
-  - {fileID: 11400000, guid: 8cf715ec3f4c53144bc504c15b646502, type: 2}
-  - {fileID: 11400000, guid: ba4958d9c567d804caef89e79abc8200, type: 2}
-  - {fileID: 11400000, guid: c8349f506dbb1fe479a017e0e4af0993, type: 2}
-  - {fileID: 11400000, guid: a5eaac6915c55484eb5130bbb423a4c0, type: 2}
-  - {fileID: 11400000, guid: c608b7d812795b74d8334e5d464f46e6, type: 2}
+  - {fileID: 11400000, guid: c60679497e5a4e44ca93fb873957fc32, type: 2}
+  - {fileID: 11400000, guid: 795d9ace12feb1340a858bedff56c627, type: 2}
+  - {fileID: 11400000, guid: 39925d14729bc1f4b9e40a22e77563a2, type: 2}
+  - {fileID: 11400000, guid: 2aed0ed8f99754b4ca826fcc075cf8e8, type: 2}
+  - {fileID: 11400000, guid: 63423a86744cf684b82afe02b8b174f2, type: 2}
+  - {fileID: 11400000, guid: dce297125a44a614c9e6d0571faa4753, type: 2}
+  - {fileID: 11400000, guid: 355521996a523dd4187f6d41732964e5, type: 2}
+  usesObjFiles: 1
   isCreatedAtRuntime: 0
-  folderPath: Assets\Resources\Prefab\OrganLibrary\OrganParts\StandardGeneratedHeartParts\Prefabs
+  folderPath: Assets\Resources\Prefab\OrganLibrary\OrganParts\StandardGeneratedHeartParts\Objects

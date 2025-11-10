@@ -285,9 +285,33 @@ public class OrganLibraryManager : MonoBehaviour
             ? organGroup.folderPath 
             : Path.GetDirectoryName(part.filePath);
 
-        // If the organ group was created at design time, load the CT prefab
-        if (!organGroup.isCreatedAtRuntime)
+        // Check if this group uses .obj files or prefabs
+        if (organGroup.usesObjFiles)
         {
+            // Use .obj file loading (same as runtime objects)
+            var loader = FindObjectOfType<RuntimeCtScanLoader>();
+            if (!loader)
+            {
+                Debug.LogError("❌ RuntimeCtScanLoader not found");
+                return -1;
+            }
+
+            // For .obj files, filePath should point to the .obj file
+            // If it's a prefab path, construct the .obj path from folderPath and part name
+            string objPath = part.filePath;
+            if (part.filePath.EndsWith(".prefab"))
+            {
+                // Construct .obj path from folder and part name
+                objPath = Path.Combine(folderPath, part.organPartName + ".obj");
+            }
+
+            // Load CT model using .obj file
+            int id = loader.LoadCtModel(objPath);
+            return id;
+        }
+        else
+        {
+            // Use prefab loading
             if (part.filePath.EndsWith(".prefab"))
             {
                 // Convert filesystem path to Resources path for loading
@@ -317,23 +341,6 @@ public class OrganLibraryManager : MonoBehaviour
                 return -1;
             }
         }
-        // If the organ group was created at runtime, load the CT model from the folder
-        else if (organGroup.isCreatedAtRuntime)
-        {
-            var loader = FindObjectOfType<RuntimeCtScanLoader>();
-            if (!loader)
-            {
-                Debug.LogError("❌ RuntimeCtScanLoader not found");
-                return -1;
-            }
-
-            // Load CT model (filePath is already a filesystem path)
-            int id = loader.LoadCtModel(part.filePath);
-            return id;
-        }
-
-        Debug.LogWarning($"⚠️ Unable to spawn {group}/{part.organPartName}: unknown group type");
-        return -1;
     }
 
     // ---------------------------------------------------------------------

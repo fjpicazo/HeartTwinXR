@@ -189,8 +189,8 @@ public class CTGroupManager
             }
         }
 
-        // Also try to get prefabs from OrganLibraryManager (for prefab-only folders or mixed)
-        // Note: We include prefabs even if .obj files exist, in case folder has both
+        // Also try to get prefabs from OrganLibraryManager (for prefab-only folders)
+        // CalculateBoundsFromPrefabs will skip groups that use .obj files (usesObjFiles = true)
         tempObjects.AddRange(CalculateBoundsFromPrefabs(folderPath, groupParent));
 
         if (tempObjects.Count == 0)
@@ -227,8 +227,8 @@ public class CTGroupManager
             
             foreach (var organGroup in library.organs)
             {
-                // Skip runtime-created groups (they use .obj files, not prefabs)
-                if (organGroup.isCreatedAtRuntime)
+                // Skip groups that use .obj files (they're handled in CalculateBoundsFromAllFilesInFolder)
+                if (organGroup.usesObjFiles)
                     continue;
 
                 // Match by folderPath (preferred) or by folder name
@@ -250,6 +250,11 @@ public class CTGroupManager
                 }
                 
                 if (!matches) continue;
+
+                // Use folderPath from organGroup (set during startup conversion)
+                string groupFolderPath = !string.IsNullOrEmpty(organGroup.folderPath) 
+                    ? organGroup.folderPath 
+                    : folderPath;
 
                 // Load and instantiate all prefabs in this group to calculate combined bounds
                 foreach (var part in organGroup.parts)

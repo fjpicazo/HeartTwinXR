@@ -61,6 +61,7 @@ public class RuntimeCtScanLoader : MonoBehaviour
             {
                 organName = organName,
                 parts = new List<OrganPartData>(),
+                usesObjFiles = true,  // Runtime groups always use .obj files
                 isCreatedAtRuntime = true,
                 folderPath = folder  // Set folderPath for runtime groups (used for materials/classifiers)
             };
