@@ -13,14 +13,14 @@ MonoBehaviour:
   m_Name: HeartWithValves
   m_EditorClassIdentifier: 
   organName: Heart With Valves
-  icon: {fileID: 0}
-  description: Heart with the 3 main valves
   parts:
-  - {fileID: 11400000, guid: 300f13e9a1737a34b853017e9c73016d, type: 2}
-  - {fileID: 11400000, guid: 881ee4f4f2cbc4b49b2b9a52b4a88de2, type: 2}
-  - {fileID: 11400000, guid: 601f1579466c511479e0a9c2a6ad41be, type: 2}
-  - {fileID: 11400000, guid: a579b5e6999e55743ba8b10b19da6b5e, type: 2}
-  - {fileID: 11400000, guid: 5a8657d73e29fde47b9a4c4034252931, type: 2}
-  - {fileID: 11400000, guid: 0f634ca4f3339c246aee9988ace06140, type: 2}
-  - {fileID: 11400000, guid: 7ffdcda033f253548b78168be5bb9c75, type: 2}
-  - {fileID: 11400000, guid: 2e90b7a13cb9da848b42e495b397914f, type: 2}
+  - {fileID: 11400000, guid: 243408c7042464b42a77fa8b15e0e1b4, type: 2}
+  - {fileID: 11400000, guid: 7ec023d6cb98c524ba70b0c0723e3207, type: 2}
+  - {fileID: 11400000, guid: 7fa29472fcd5a5642bb4db2a2846f1ae, type: 2}
+  - {fileID: 11400000, guid: d0c46da7c9dfefb41aabad7ed121511f, type: 2}
+  - {fileID: 11400000, guid: 799c49487aa586f4db03b4b48c537bdc, type: 2}
+  - {fileID: 11400000, guid: e8574bda4886f5c4aa67d490da8fd351, type: 2}
+  - {fileID: 11400000, guid: 3bae49ff10907df4c8c5fb3322d0efad, type: 2}
+  - {fileID: 11400000, guid: 21fe22741b27c104ea2835f025829377, type: 2}
+  isCreatedAtRuntime: 0
+  folderPath: Assets\Resources\Prefab\OrganLibrary\OrganParts\httpswww.turbosquid.com3d-modelshuman-heart-800569

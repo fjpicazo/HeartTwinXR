@@ -4,7 +4,5 @@ using UnityEngine;
 public class OrganPartData : ScriptableObject
 {
     public string organPartName;
-    public GameObject organPartPrefab;
-    public string description;
-    public string filePath; // Path to the .obj file (for runtime loading) 
+    public string filePath; //Full Path to the .obj file (for runtime loading) Or relative path in Resources for preloaded models 
 }

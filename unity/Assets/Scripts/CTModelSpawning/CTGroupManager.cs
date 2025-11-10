@@ -207,6 +207,7 @@ public class CTGroupManager
     }
 
     // Calculate bounds from prefabs in OrganLibraryManager for a given folder/group name.
+    // Now loads prefabs from Resources using filePath (unified with runtime objects).
     private List<GameObject> CalculateBoundsFromPrefabs(string folderPath, GameObject groupParent)
     {
         List<GameObject> tempObjects = new List<GameObject>();
@@ -215,8 +216,7 @@ public class CTGroupManager
         OrganLibraryManager libManager = Object.FindObjectOfType<OrganLibraryManager>();
         if (libManager == null) return tempObjects;
 
-        // Try to match folder path to organ group name
-        string organName = Path.GetFileName(folderPath) ?? folderPath;
+        // Normalize folder path for comparison
         string normalizedPath = folderPath.Replace("\\", "/");
         OrganLibraryData[] libraries = { libManager.uploadedLibrary, libManager.preloadedLibrary, libManager.highResLibrary };
         
@@ -227,31 +227,65 @@ public class CTGroupManager
             
             foreach (var organGroup in library.organs)
             {
-                // Match by exact name or if path ends with organ name
-                bool matches = organGroup.organName == organName || 
+                // Skip runtime-created groups (they use .obj files, not prefabs)
+                if (organGroup.isCreatedAtRuntime)
+                    continue;
+
+                // Match by folderPath (preferred) or by folder name
+                bool matches = false;
+                if (!string.IsNullOrEmpty(organGroup.folderPath))
+                {
+                    string normalizedGroupPath = organGroup.folderPath.Replace("\\", "/");
+                    matches = normalizedGroupPath == normalizedPath || 
+                              normalizedPath.EndsWith(normalizedGroupPath) ||
+                              normalizedGroupPath.EndsWith(normalizedPath);
+                }
+                
+                if (!matches)
+                {
+                    // Fallback: match by organ name or folder name
+                    string folderName = Path.GetFileName(folderPath) ?? folderPath;
+                    matches = organGroup.organName == folderName || 
                               normalizedPath.EndsWith(organGroup.organName);
+                }
                 
                 if (!matches) continue;
 
-                // Instantiate all prefabs in this group to calculate combined bounds
+                // Load and instantiate all prefabs in this group to calculate combined bounds
                 foreach (var part in organGroup.parts)
                 {
-                    if (part.organPartPrefab == null) continue;
+                    if (string.IsNullOrEmpty(part.filePath) || !part.filePath.EndsWith(".prefab"))
+                        continue;
 
                     try
                     {
+                        // Convert filesystem path to Resources path and load prefab
+                        string resourcesPath = AssetPathUtils.GetResourcesPathFromFilesystemPath(part.filePath);
+                        if (string.IsNullOrEmpty(resourcesPath))
+                        {
+                            Debug.LogWarning($"⚠️ Prefab path not in Resources folder: {part.filePath}");
+                            continue;
+                        }
+
+                        GameObject prefab = Resources.Load<GameObject>(resourcesPath);
+                        if (prefab == null)
+                        {
+                            Debug.LogWarning($"⚠️ Prefab not found in Resources: {resourcesPath}");
+                            continue;
+                        }
+
                         // Instantiate prefab same way as SpawnCTPrefab (preserves original transforms)
-                        GameObject tempPrefab = Object.Instantiate(part.organPartPrefab, groupParent.transform);
+                        GameObject tempPrefab = Object.Instantiate(prefab, groupParent.transform);
                         tempPrefab.name = "TempBounds_" + part.organPartName;
                         tempObjects.Add(tempPrefab);
                     }
                     catch (System.Exception e)
                     {
-                        Debug.LogWarning($"⚠️ Failed to instantiate prefab {part.organPartName}: {e.Message}");
+                        Debug.LogWarning($"⚠️ Failed to load/instantiate prefab {part.organPartName}: {e.Message}");
                     }
                 }
                 
-                // Found matching group, return early
+                // Found matching group with prefabs, return early
                 if (tempObjects.Count > 0) return tempObjects;
             }
         }

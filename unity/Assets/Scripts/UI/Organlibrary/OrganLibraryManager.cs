@@ -30,6 +30,12 @@ public class OrganLibraryManager : MonoBehaviour
     // Buttons for quick color sync
     private readonly Dictionary<(string group, string part), Button> partButtons = new();
 
+    void Awake()
+    {
+        // Convert asset paths to filesystem paths at startup
+        ConvertAssetPathsToFilesystemPaths();
+    }
+
     void Start()
     {
         if (preloadedButton != null)
@@ -266,26 +272,176 @@ public class OrganLibraryManager : MonoBehaviour
     // ---------------------------------------------------------------------
     private int SpawnPart(OrganGroupData organGroup, OrganPartData part)
     {
-        string group  = organGroup.organName;
-        string folder = TryGetFolderPathForGroup(organGroup); // null for prefab-only groups
+        string group = organGroup.organName;
 
-        // Runtime OBJ path
-        if (!string.IsNullOrEmpty(part.filePath))
+        if (string.IsNullOrEmpty(part.filePath))
+        {
+            Debug.LogWarning($"⚠️ No file path for {group}/{part.organPartName}");
+            return -1;
+        }
+
+        // Use group's folderPath if available (set during startup conversion), otherwise extract from part
+        string folderPath = !string.IsNullOrEmpty(organGroup.folderPath) 
+            ? organGroup.folderPath 
+            : Path.GetDirectoryName(part.filePath);
+
+        // If the organ group was created at design time, load the CT prefab
+        if (!organGroup.isCreatedAtRuntime)
+        {
+            if (part.filePath.EndsWith(".prefab"))
+            {
+                // Convert filesystem path to Resources path for loading
+                string resourcesPath = AssetPathUtils.GetResourcesPathFromFilesystemPath(part.filePath);
+                
+                if (string.IsNullOrEmpty(resourcesPath))
+                {
+                    Debug.LogError($"❌ Prefab path is not in Resources folder: {part.filePath}");
+                    return -1;
+                }
+
+                // Load prefab from Resources
+                GameObject prefab = Resources.Load<GameObject>(resourcesPath);
+                if (prefab == null)
+                {
+                    Debug.LogError($"❌ Prefab not found in Resources: {resourcesPath} (from {part.filePath})");
+                    return -1;
+                }
+
+                // Spawn using the group's folder path for material/classifier lookup (unified with runtime objects)
+                int id = objectManager.SpawnCTPrefab(prefab, part.organPartName, folderPath);
+                return id;
+            }
+            else
+            {
+                Debug.LogWarning($"⚠️ Expected .prefab file for {group}/{part.organPartName}, got: {part.filePath}");
+                return -1;
+            }
+        }
+        // If the organ group was created at runtime, load the CT model from the folder
+        else if (organGroup.isCreatedAtRuntime)
         {
             var loader = FindObjectOfType<RuntimeCtScanLoader>();
-            if (!loader) { Debug.LogError("❌ RuntimeCtScanLoader not found"); return -1; }
+            if (!loader)
+            {
+                Debug.LogError("❌ RuntimeCtScanLoader not found");
+                return -1;
+            }
 
-            // Your loader should return the spawned object ID (or you can map from GameObject).
+            // Load CT model (filePath is already a filesystem path)
             int id = loader.LoadCtModel(part.filePath);
             return id;
         }
 
-        // Prefab path (pass folder to CTObjectManager for path bookkeeping)
-        if (part.organPartPrefab)
-            return objectManager.SpawnCTPrefab(part.organPartPrefab, part.organPartName, folder);
-
-        Debug.LogWarning($"⚠️ No prefab or file path for {group}/{part.organPartName}");
+        Debug.LogWarning($"⚠️ Unable to spawn {group}/{part.organPartName}: unknown group type");
         return -1;
+    }
+
+    // ---------------------------------------------------------------------
+    // 🔹 Path Conversion Helpers
+    // ---------------------------------------------------------------------
+    
+    /// <summary>
+    /// Converts all asset paths to filesystem paths in preloaded libraries at startup.
+    /// This makes filePath fields consistently contain filesystem paths (like runtime objects).
+    /// </summary>
+    private void ConvertAssetPathsToFilesystemPaths()
+    {
+        // Convert paths in preloadedLibrary
+        if (preloadedLibrary != null && preloadedLibrary.organs != null)
+        {
+            ConvertLibraryAssetPaths(preloadedLibrary);
+        }
+
+        // Convert paths in highResLibrary
+        if (highResLibrary != null && highResLibrary.organs != null)
+        {
+            ConvertLibraryAssetPaths(highResLibrary);
+        }
+
+        // Runtime library already has filesystem paths, so skip it
+    }
+
+    /// <summary>
+    /// Converts asset paths to filesystem paths for all parts in a library.
+    /// Also sets the group's folderPath to the common folder containing all parts.
+    /// </summary>
+    private void ConvertLibraryAssetPaths(OrganLibraryData library)
+    {
+        foreach (OrganGroupData organGroup in library.organs)
+        {
+            // Skip runtime-created groups (they already have filesystem paths and folderPath)
+            if (organGroup.isCreatedAtRuntime)
+                continue;
+
+            if (organGroup.parts == null || organGroup.parts.Count == 0)
+                continue;
+
+            string commonFolderPath = null;
+
+            // Convert all part filePaths and find common folder
+            foreach (OrganPartData part in organGroup.parts)
+            {
+                if (string.IsNullOrEmpty(part.filePath))
+                    continue;
+
+                // Check if this is an asset path (starts with "Assets/")
+                if (part.filePath.StartsWith("Assets/"))
+                {
+                    // Convert asset path to full filesystem path using utility
+                    string filesystemPath = AssetPathUtils.ConvertAssetPathToFilesystemPath(part.filePath);
+                    
+                    if (filesystemPath != null)
+                    {
+                        // Update the filePath in-memory
+                        part.filePath = filesystemPath;
+                        Debug.Log($"🔄 Converted asset path to filesystem: {part.filePath}");
+                    }
+                }
+
+                // Extract folder path from filePath (now filesystem path)
+                if (!string.IsNullOrEmpty(part.filePath))
+                {
+                    string partFolder = Path.GetDirectoryName(part.filePath);
+                    
+                    // Set common folder (all parts should be in the same folder)
+                    if (commonFolderPath == null)
+                    {
+                        commonFolderPath = partFolder;
+                    }
+                    else if (commonFolderPath != partFolder)
+                    {
+                        // If parts are in different folders, use the parent folder or first part's folder
+                        Debug.LogWarning($"⚠️ Parts in group {organGroup.organName} are in different folders. Using: {commonFolderPath}");
+                    }
+                }
+            }
+
+            // Set the group's folderPath for material/classifier lookup
+            // Only set if not already set (may have been set by editor auto-population)
+            if (!string.IsNullOrEmpty(commonFolderPath))
+            {
+                // Convert asset folder path to filesystem path if it's still an asset path
+                if (organGroup.folderPath != null && organGroup.folderPath.StartsWith("Assets/"))
+                {
+                    // folderPath is already set from editor, convert it to filesystem path
+                    organGroup.folderPath = AssetPathUtils.ConvertAssetPathToFilesystemPath(organGroup.folderPath);
+                    Debug.Log($"📁 Converted folderPath for group {organGroup.organName}: {organGroup.folderPath}");
+                }
+                else if (string.IsNullOrEmpty(organGroup.folderPath))
+                {
+                    // folderPath not set, use common folder from parts
+                    organGroup.folderPath = commonFolderPath;
+                    Debug.Log($"📁 Set folderPath for group {organGroup.organName}: {commonFolderPath}");
+                }
+                // else: folderPath already set (possibly from editor), keep it
+            }
+            else if (!string.IsNullOrEmpty(organGroup.folderPath) && organGroup.folderPath.StartsWith("Assets/"))
+            {
+                // folderPath was set in editor but no parts found, convert it anyway
+                organGroup.folderPath = AssetPathUtils.ConvertAssetPathToFilesystemPath(organGroup.folderPath);
+                Debug.Log($"📁 Converted folderPath for group {organGroup.organName}: {organGroup.folderPath}");
+            }
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -307,11 +463,26 @@ public class OrganLibraryManager : MonoBehaviour
 
     private string TryGetFolderPathForGroup(OrganGroupData organGroup)
     {
-        // Prefer any runtime-loaded file path; all parts should share the same folder
-        foreach (var p in organGroup.parts)
-            if (!string.IsNullOrEmpty(p.filePath))
-                return Path.GetDirectoryName(p.filePath);
-        return organGroup.organName; // preloaded prefabs only
+        // Use group's folderPath if available (set during startup conversion)
+        if (!string.IsNullOrEmpty(organGroup.folderPath))
+            return organGroup.folderPath;
+
+        // Fallback: extract folder from first part's filePath
+        if (organGroup.parts != null)
+        {
+            foreach (var p in organGroup.parts)
+            {
+                if (!string.IsNullOrEmpty(p.filePath))
+                {
+                    string folderPath = Path.GetDirectoryName(p.filePath);
+                    if (!string.IsNullOrEmpty(folderPath))
+                        return folderPath;
+                }
+            }
+        }
+        
+        // Final fallback to organ name
+        return organGroup.organName;
     }
 
     private void ShowResultsForGroupIfPresent(OrganGroupData organGroup)

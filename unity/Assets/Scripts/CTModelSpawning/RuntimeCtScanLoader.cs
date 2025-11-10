@@ -60,7 +60,9 @@ public class RuntimeCtScanLoader : MonoBehaviour
             OrganGroupData group = new OrganGroupData
             {
                 organName = organName,
-                parts = new List<OrganPartData>()
+                parts = new List<OrganPartData>(),
+                isCreatedAtRuntime = true,
+                folderPath = folder  // Set folderPath for runtime groups (used for materials/classifiers)
             };
 
             string[] objs = Directory.GetFiles(folder, "*.obj");

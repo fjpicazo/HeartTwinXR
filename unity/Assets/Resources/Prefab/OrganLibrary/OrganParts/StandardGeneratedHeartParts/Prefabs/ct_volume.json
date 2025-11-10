@@ -1,0 +1,29 @@
+{
+  "shape": [
+    223,
+    233,
+    233
+  ],
+  "order": "ZYX",
+  "spacing": [
+    1.5,
+    1.5,
+    1.5
+  ],
+  "hu_min": -1000.0,
+  "hu_max": 2000.0,
+  "dtype": "R8",
+  "ct_bounds": {
+    "min": [
+      -186.658203125,
+      -19.158203125,
+      51.5
+    ],
+    "max": [
+      146.341796875,
+      328.841796875,
+      399.5
+    ]
+  },
+  "note": "Bytes are Z-major (ZYX). Bounds are in the same CT/world space as meshed OBJ vertices."
+}
