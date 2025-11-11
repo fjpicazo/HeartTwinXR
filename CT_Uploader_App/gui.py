@@ -78,26 +78,31 @@ def run_in_background(nifti_path, export_folder, classifier_output_path):
             from bodySegmentator import main as segment_to_objs
             import json
 
-            healthy_res = run_healthy_vs_sick(nifti_path)
-            final_result = {"healthy_vs_sick": healthy_res}
+            selected_mode = seg_mode.get() ## get selected segmentation mode
 
-            if healthy_res.get("is_sick"):
-                print("🧠 Running ASD/VSD classifier...")
-                detailed = run_ai_classifier(nifti_path)
-                final_result["asd_vsd_result"] = detailed
-                detected_text = detailed["predicted"]
-            else:
-                detected_text = healthy_res["label"]
+            ## if heart mode, run healthy vs sick + ai classifier
+            if(selected_mode == "heart"):
+                print("🫀 Heart segmentation mode selected.")
+                healthy_res = run_healthy_vs_sick(nifti_path)
+                final_result = {"healthy_vs_sick": healthy_res}
 
-            json_path = os.path.join(export_folder, "classifier_results.json")
-            with open(json_path, "w") as jf:
-                json.dump(final_result, jf, indent=2)
+                if healthy_res.get("is_sick"):
+                    print("🧠 Running ASD/VSD classifier...")
+                    detailed = run_ai_classifier(nifti_path)
+                    final_result["asd_vsd_result"] = detailed
+                    detected_text = detailed["predicted"]
+                else:
+                    detected_text = healthy_res["label"]
 
-            print(f"🗂 JSON results saved to {json_path}")
-            print(f"✅ Final detected: {detected_text}")
+                json_path = os.path.join(export_folder, "classifier_results.json")
+                with open(json_path, "w") as jf:
+                    json.dump(final_result, jf, indent=2)
+
+                print(f"🗂 JSON results saved to {json_path}")
+                print(f"✅ Final detected: {detected_text}")
 
             # --- segmentation mode check ---
-            selected_mode = seg_mode.get()
+
             print(f"🩻 Running segmentation mode: {selected_mode}")
 
             exported = segment_to_objs(nifti_path, export_folder,selected_mode)
