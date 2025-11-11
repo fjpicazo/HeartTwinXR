@@ -13,4 +13,4 @@ MonoBehaviour:
   m_Name: heart_ventricle_left 1
   m_EditorClassIdentifier: 
   organPartName: heart_ventricle_left
-  filePath: D:/My Stuff/Coding/z_EdTech_2025_AI_Heart_Defects/unity/Assets/Resources/Prefab/OrganLibrary/OrganParts/StandardGeneratedHeartParts/Objects/heart_ventricle_left.obj
+  filePath: Assets/StreamingAssets/OrganLibrary/StandardGeneratedHeartParts/Objects/heart_ventricle_left.obj

@@ -13,4 +13,4 @@ MonoBehaviour:
   m_Name: heart_atrium_right 1
   m_EditorClassIdentifier: 
   organPartName: heart_atrium_right
-  filePath: D:/My Stuff/Coding/z_EdTech_2025_AI_Heart_Defects/unity/Assets/Resources/Prefab/OrganLibrary/OrganParts/StandardGeneratedHeartParts/Objects/heart_atrium_right.obj
+  filePath: Assets/StreamingAssets/OrganLibrary/StandardGeneratedHeartParts/Objects/heart_atrium_right.obj

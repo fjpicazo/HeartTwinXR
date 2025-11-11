@@ -13,4 +13,4 @@ MonoBehaviour:
   m_Name: aorta 1
   m_EditorClassIdentifier: 
   organPartName: aorta
-  filePath: D:/My Stuff/Coding/z_EdTech_2025_AI_Heart_Defects/unity/Assets/Resources/Prefab/OrganLibrary/OrganParts/StandardGeneratedHeartParts/Objects/aorta.obj
+  filePath: Assets/StreamingAssets/OrganLibrary/StandardGeneratedHeartParts/Objects/aorta.obj

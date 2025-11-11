@@ -13,4 +13,4 @@ MonoBehaviour:
   m_Name: pulmonary_artery 1
   m_EditorClassIdentifier: 
   organPartName: pulmonary_artery
-  filePath: D:/My Stuff/Coding/z_EdTech_2025_AI_Heart_Defects/unity/Assets/Resources/Prefab/OrganLibrary/OrganParts/StandardGeneratedHeartParts/Objects/pulmonary_artery.obj
+  filePath: Assets/StreamingAssets/OrganLibrary/StandardGeneratedHeartParts/Objects/pulmonary_artery.obj

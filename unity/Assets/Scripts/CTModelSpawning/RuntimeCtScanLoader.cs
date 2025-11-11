@@ -88,14 +88,21 @@ public class RuntimeCtScanLoader : MonoBehaviour
     // --------------------------------------------------------------------
     public int LoadCtModel(string filePath)
     {
-        if (!File.Exists(filePath))
+        string resolvedPath = filePath;
+
+        if (StreamingAssetExtractor.TryEnsureStreamingFile(filePath, out string persistentPath))
         {
-            Debug.LogWarning($"⚠️ File not found: {filePath}");
+            resolvedPath = persistentPath;
+        }
+
+        if (!File.Exists(resolvedPath))
+        {
+            Debug.LogWarning($"⚠️ File not found: {resolvedPath}");
             return -1;
         }
 
-        Debug.Log($"📥 Importing {Path.GetFileName(filePath)}...");
-        GameObject imported = new OBJLoader().Load(filePath);
+        Debug.Log($"📥 Importing {Path.GetFileName(resolvedPath)}...");
+        GameObject imported = new OBJLoader().Load(resolvedPath);
 
         if (imported == null)
         {
@@ -115,9 +122,9 @@ public class RuntimeCtScanLoader : MonoBehaviour
         // The mesh vertices are in local space relative to the imported GameObject
         // The group centering system in CTObjectManager will handle positioning
         Mesh mesh = mf.sharedMesh;
-        string name = Path.GetFileNameWithoutExtension(filePath);
+        string name = Path.GetFileNameWithoutExtension(resolvedPath);
         
-        int id = CTObjectManager.Instance.SpawnCTObject(name, mesh, null, Path.GetDirectoryName(filePath));
+        int id = CTObjectManager.Instance.SpawnCTObject(name, mesh, null, Path.GetDirectoryName(resolvedPath));
 
         Destroy(imported);
         Debug.Log($"✅ Spawned runtime object: {name}");
@@ -152,6 +159,15 @@ public class RuntimeCtScanLoader : MonoBehaviour
         if (string.IsNullOrEmpty(folderPath)) return false;
 
         string resultsPath = Path.Combine(folderPath, "classifier_results.json");
+
+        if (!File.Exists(resultsPath))
+        {
+            if (StreamingAssetExtractor.TryEnsureStreamingFile(resultsPath, out string persistentResultsPath))
+            {
+                resultsPath = persistentResultsPath;
+            }
+        }
+
         if (!File.Exists(resultsPath)) return false;
 
         json = File.ReadAllText(resultsPath);

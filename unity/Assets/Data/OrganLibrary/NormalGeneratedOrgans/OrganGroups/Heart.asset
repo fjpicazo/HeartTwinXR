@@ -23,4 +23,4 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 355521996a523dd4187f6d41732964e5, type: 2}
   usesObjFiles: 1
   isCreatedAtRuntime: 0
-  folderPath: Assets\Resources\Prefab\OrganLibrary\OrganParts\StandardGeneratedHeartParts\Objects
+  folderPath: Assets/StreamingAssets/OrganLibrary/StandardGeneratedHeartParts/Objects

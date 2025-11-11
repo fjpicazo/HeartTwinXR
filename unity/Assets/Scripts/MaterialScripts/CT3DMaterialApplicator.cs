@@ -177,6 +177,18 @@ public class CT3DMaterialApplicator : MonoBehaviour
             string metaPath = Path.Combine(folder, "ct_volume.json");
             string rawPath  = Path.Combine(folder, "ct_volume.bytes");
 
+            if (!File.Exists(metaPath))
+            {
+                if (StreamingAssetExtractor.TryEnsureStreamingFile(metaPath, out string persistentMeta))
+                    metaPath = persistentMeta;
+            }
+
+            if (!File.Exists(rawPath))
+            {
+                if (StreamingAssetExtractor.TryEnsureStreamingFile(rawPath, out string persistentRaw))
+                    rawPath = persistentRaw;
+            }
+
             if (!File.Exists(metaPath) || !File.Exists(rawPath))
             {
                 Debug.LogError($"[CT3D] Missing files:\n  {metaPath}\n  {rawPath}");

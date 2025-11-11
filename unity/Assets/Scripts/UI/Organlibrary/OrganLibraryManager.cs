@@ -305,6 +305,26 @@ public class OrganLibraryManager : MonoBehaviour
                 objPath = Path.Combine(folderPath, part.organPartName + ".obj");
             }
 
+            string resolvedFolderPath = folderPath;
+            if (StreamingAssetExtractor.TryEnsureStreamingFile(objPath, out string persistentObjPath))
+            {
+                objPath = persistentObjPath;
+                resolvedFolderPath = Path.GetDirectoryName(persistentObjPath);
+            }
+            else if (!File.Exists(objPath))
+            {
+                Debug.LogWarning($"⚠️ OBJ file not found for {group}/{part.organPartName}: {objPath}");
+                return -1;
+            }
+
+            // Update stored paths so downstream systems read from the persistent copy.
+            if (!string.IsNullOrEmpty(resolvedFolderPath))
+            {
+                organGroup.folderPath = resolvedFolderPath;
+                folderPath = resolvedFolderPath;
+            }
+            part.filePath = objPath;
+
             // Load CT model using .obj file
             int id = loader.LoadCtModel(objPath);
             return id;

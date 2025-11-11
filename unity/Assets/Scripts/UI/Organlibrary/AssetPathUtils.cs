@@ -18,16 +18,38 @@ public static class AssetPathUtils
         if (string.IsNullOrEmpty(assetPath))
             return null;
 
+        // Normalize separators for prefix checks
+        string normalizedAssetPath = assetPath.Replace('\\', '/');
+
         // Check if this is an asset path (starts with "Assets/")
-        if (!assetPath.StartsWith("Assets/"))
+        if (!normalizedAssetPath.StartsWith("Assets/"))
             return assetPath; // Already a filesystem path or invalid
+
+        const string streamingPrefix = "Assets/StreamingAssets/";
+        if (normalizedAssetPath.StartsWith(streamingPrefix))
+        {
+            string relative = normalizedAssetPath.Substring(streamingPrefix.Length);
+            string streamingBase = Application.streamingAssetsPath;
+
+            if (string.IsNullOrEmpty(relative))
+                return streamingBase.Replace('\\', '/');
+
+            if (string.IsNullOrEmpty(streamingBase))
+                return null;
+
+            string combined = streamingBase.EndsWith("/")
+                ? streamingBase + relative
+                : streamingBase + "/" + relative;
+
+            return combined.Replace('\\', '/');
+        }
 
         // Convert asset path to full filesystem path
         // Application.dataPath is "path/to/project/Assets"
         // filePath is "Assets/Prefabs/Part.prefab"
         // Result should be "path/to/project/Assets/Prefabs/Part.prefab"
         string projectRoot = Path.GetDirectoryName(Application.dataPath);
-        string filesystemPath = Path.Combine(projectRoot, assetPath);
+        string filesystemPath = Path.Combine(projectRoot, normalizedAssetPath);
 
         // Normalize path separators
         filesystemPath = filesystemPath.Replace('\\', '/');
