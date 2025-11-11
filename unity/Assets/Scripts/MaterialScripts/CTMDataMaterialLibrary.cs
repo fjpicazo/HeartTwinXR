@@ -136,6 +136,18 @@ public class CTDataMaterialLibrary : MonoBehaviour
             
             // Debug: Log CT volume lookup for this folder
             Debug.Log($"[CTData] Registering object '{obj.name}' for CT folder: {path}");
+
+            if (!File.Exists(meta))
+            {
+                if (StreamingAssetExtractor.TryEnsureStreamingFile(meta, out string persistentMeta))
+                    meta = persistentMeta;
+            }
+
+            if (!File.Exists(raw))
+            {
+                if (StreamingAssetExtractor.TryEnsureStreamingFile(raw, out string persistentRaw))
+                    raw = persistentRaw;
+            }
             
             if (File.Exists(meta) && File.Exists(raw) && projectorMaterialAsset != null)
             {
