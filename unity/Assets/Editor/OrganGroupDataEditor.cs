@@ -1,4 +1,5 @@
 // ======================= OrganGroupDataEditor.cs =======================
+using System;
 using UnityEngine;
 using UnityEditor;
 using System.IO;
@@ -28,6 +29,15 @@ public class OrganGroupDataEditor : Editor
 
         // Check if folderPath or usesObjFiles has changed
         bool valuesChanged = EditorGUI.EndChangeCheck();
+
+        string normalizedFolderPath = SanitizeUserEnteredPath(groupData.folderPath);
+        if (groupData.folderPath != normalizedFolderPath)
+        {
+            Undo.RecordObject(groupData, "Normalize Folder Path");
+            groupData.folderPath = normalizedFolderPath;
+            EditorUtility.SetDirty(groupData);
+        }
+
         bool folderPathChanged = valuesChanged && groupData.folderPath != lastFolderPath && !string.IsNullOrEmpty(groupData.folderPath);
         bool usesObjFilesChanged = valuesChanged && groupData.usesObjFiles != lastUsesObjFiles;
         
@@ -62,20 +72,110 @@ public class OrganGroupDataEditor : Editor
 
         // Manual refresh button
         EditorGUI.BeginDisabledGroup(string.IsNullOrEmpty(groupData.folderPath));
-        if (GUILayout.Button("Refresh Parts from Folder", GUILayout.Height(30)))
+        string refreshLabel = groupData.usesObjFiles
+            ? "Refresh Parts from StreamingAssets Folder"
+            : "Refresh Parts from Resources Folder";
+        if (GUILayout.Button(refreshLabel, GUILayout.Height(30)))
         {
             AutoPopulatePartsFromFolder(groupData);
         }
         EditorGUI.EndDisabledGroup();
 
         EditorGUILayout.Space(5);
-        string helpText = groupData.usesObjFiles
-            ? "Enter a folder path in the Folder Path field above. " +
-              "All .obj files in that folder will be automatically added as organ parts when you change the folder path. " +
-              "This can be an asset path (e.g., 'Assets/Resources/Models/OrganGroup') or a filesystem path."
-            : "Enter an asset folder path (e.g., 'Assets/Resources/Prefabs/OrganGroup') in the Folder Path field above. " +
-              "All .prefab files in that folder will be automatically added as organ parts when you change the folder path.";
-        EditorGUILayout.HelpBox(helpText, MessageType.Info);
+        string sanitizedFolderPath = SanitizeUserEnteredPath(groupData.folderPath);
+
+        if (groupData.usesObjFiles)
+        {
+            EditorGUILayout.HelpBox(
+                "OBJ workflow: Place OBJ/MTL and supporting files under Assets/StreamingAssets. " +
+                "Example: 'Assets/StreamingAssets/OrganLibrary/MyGroup/Parts'. " +
+                "Enter that asset-relative path in Folder Path. The button above pulls in every .obj, " +
+                "and the runtime copies them to persistentDataPath for Quest/Android.",
+                MessageType.Info);
+
+            string folderPathPreview = string.IsNullOrEmpty(sanitizedFolderPath)
+                ? "Assets/StreamingAssets/OrganLibrary/<Folder>"
+                : sanitizedFolderPath;
+
+            EditorGUILayout.HelpBox($"Current folder: {folderPathPreview}", MessageType.None);
+
+            if (!string.IsNullOrEmpty(sanitizedFolderPath))
+            {
+                if (!sanitizedFolderPath.StartsWith("Assets/StreamingAssets"))
+                {
+                    EditorGUILayout.HelpBox(
+                        "⚠️ OBJ folders should live under Assets/StreamingAssets so they ship with the build.",
+                        MessageType.Warning);
+                }
+            }
+        }
+        else
+        {
+            EditorGUILayout.HelpBox(
+                "Prefab workflow: Store prefabs under Assets/Resources so they can be loaded at runtime. " +
+                "Example: 'Assets/Resources/Prefab/OrganLibrary/MyGroup'. " +
+                "Enter that asset-relative path in Folder Path, then click the button above to add every prefab as a part.",
+                MessageType.Info);
+
+            string folderPathPreview = string.IsNullOrEmpty(sanitizedFolderPath)
+                ? "Assets/Resources/<Folder>"
+                : sanitizedFolderPath;
+
+            EditorGUILayout.HelpBox($"Current folder: {folderPathPreview}", MessageType.None);
+
+            if (!string.IsNullOrEmpty(sanitizedFolderPath) && !sanitizedFolderPath.StartsWith("Assets/Resources"))
+            {
+                EditorGUILayout.HelpBox(
+                    "⚠️ Prefabs must live inside Assets/Resources to be loaded with Resources.Load at runtime.",
+                    MessageType.Warning);
+            }
+        }
+    }
+
+    private static string SanitizeUserEnteredPath(string rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath))
+            return string.Empty;
+
+        string normalized = rawPath.Trim().Trim('"').Replace('\\', '/');
+
+        if (normalized.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(normalized, "Assets", StringComparison.OrdinalIgnoreCase))
+        {
+            return EnsureAssetsPrefixCasing(normalized);
+        }
+
+        int assetsIndex = normalized.IndexOf("/Assets/", StringComparison.OrdinalIgnoreCase);
+        if (assetsIndex >= 0 && assetsIndex + 1 < normalized.Length)
+        {
+            string relative = normalized.Substring(assetsIndex + 1);
+            return EnsureAssetsPrefixCasing(relative);
+        }
+
+        if (normalized.EndsWith("/Assets", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Assets";
+        }
+
+        return normalized;
+    }
+
+    private static string EnsureAssetsPrefixCasing(string path)
+    {
+        if (string.IsNullOrEmpty(path))
+            return path;
+
+        if (path.StartsWith("Assets/", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Assets" + path.Substring(6);
+        }
+
+        if (string.Equals(path, "Assets", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Assets";
+        }
+
+        return path;
     }
 
     private void AutoPopulatePartsFromFolder(OrganGroupData groupData)
@@ -86,8 +186,14 @@ public class OrganGroupDataEditor : Editor
             return;
         }
 
-        // Normalize path
-        string folderPath = groupData.folderPath.Replace('\\', '/');
+        // Normalize path and strip any absolute computer-specific prefixes
+        string folderPath = SanitizeUserEnteredPath(groupData.folderPath);
+
+        if (folderPath != groupData.folderPath)
+        {
+            groupData.folderPath = folderPath;
+            EditorUtility.SetDirty(groupData);
+        }
 
         // Check if this group uses .obj files or prefabs
         if (groupData.usesObjFiles)
@@ -163,9 +269,16 @@ public class OrganGroupDataEditor : Editor
         List<OrganPartData> newParts = new List<OrganPartData>();
         HashSet<string> usedParts = new HashSet<string>();
         
+        string streamingAssetsRoot = Application.dataPath.Replace('\\', '/') + "/StreamingAssets";
+
         foreach (string objFile in objFiles)
         {
             string normalizedObjPath = objFile.Replace('\\', '/');
+            if (normalizedObjPath.StartsWith(streamingAssetsRoot))
+            {
+                normalizedObjPath = "Assets/StreamingAssets" + normalizedObjPath.Substring(streamingAssetsRoot.Length);
+            }
+            normalizedObjPath = SanitizeUserEnteredPath(normalizedObjPath);
             string partName = Path.GetFileNameWithoutExtension(objFile);
             OrganPartData existingPart = null;
 
@@ -196,8 +309,8 @@ public class OrganGroupDataEditor : Editor
                 newPart.filePath = normalizedObjPath;
 
                 // Save the part as an asset in the same folder as the OrganGroupData
-                string groupAssetPath = AssetDatabase.GetAssetPath(groupData);
-                string groupFolder = Path.GetDirectoryName(groupAssetPath).Replace('\\', '/');
+            string groupAssetPath = AssetDatabase.GetAssetPath(groupData);
+            string groupFolder = Path.GetDirectoryName(groupAssetPath).Replace('\\', '/');
                 
                 // Create a subfolder for parts if it doesn't exist
                 string partsFolder = groupFolder + "/OrganParts";

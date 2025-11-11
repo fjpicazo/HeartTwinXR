@@ -13,4 +13,4 @@ MonoBehaviour:
   m_Name: heart_myocardium
   m_EditorClassIdentifier: 
   organPartName: heart_myocardium
-  filePath: Assets/Resources/Prefab/OrganLibrary/OrganParts/StandardGeneratedHeartParts/Prefabs/heart_myocardium.prefab
+  filePath: Assets/StreamingAssets/OrganLibrary/StandardGeneratedHeartParts/heart_myocardium.obj

@@ -13,4 +13,4 @@ MonoBehaviour:
   m_Name: heart_atrium_left
   m_EditorClassIdentifier: 
   organPartName: heart_atrium_left
-  filePath: Assets/Resources/Prefab/OrganLibrary/OrganParts/StandardGeneratedHeartParts/Prefabs/heart_atrium_left.prefab
+  filePath: Assets/StreamingAssets/OrganLibrary/StandardGeneratedHeartParts/heart_atrium_left.obj

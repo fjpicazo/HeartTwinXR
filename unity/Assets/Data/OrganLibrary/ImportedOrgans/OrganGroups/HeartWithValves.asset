@@ -22,5 +22,6 @@ MonoBehaviour:
   - {fileID: 11400000, guid: e8574bda4886f5c4aa67d490da8fd351, type: 2}
   - {fileID: 11400000, guid: 3bae49ff10907df4c8c5fb3322d0efad, type: 2}
   - {fileID: 11400000, guid: 21fe22741b27c104ea2835f025829377, type: 2}
+  usesObjFiles: 0
   isCreatedAtRuntime: 0
-  folderPath: Assets\Resources\Prefab\OrganLibrary\OrganParts\httpswww.turbosquid.com3d-modelshuman-heart-800569
+  folderPath: Assets/Resources/Prefab/OrganLibrary/OrganParts/httpswww.turbosquid.com3d-modelshuman-heart-800569

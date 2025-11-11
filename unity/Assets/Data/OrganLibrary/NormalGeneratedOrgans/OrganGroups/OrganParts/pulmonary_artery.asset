@@ -13,4 +13,4 @@ MonoBehaviour:
   m_Name: pulmonary_artery
   m_EditorClassIdentifier: 
   organPartName: pulmonary_artery
-  filePath: Assets/Resources/Prefab/OrganLibrary/OrganParts/StandardGeneratedHeartParts/Prefabs/pulmonary_artery.prefab
+  filePath: Assets/StreamingAssets/OrganLibrary/StandardGeneratedHeartParts/pulmonary_artery.obj

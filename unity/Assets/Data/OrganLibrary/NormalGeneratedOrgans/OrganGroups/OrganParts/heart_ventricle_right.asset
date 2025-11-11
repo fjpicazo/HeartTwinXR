@@ -13,4 +13,4 @@ MonoBehaviour:
   m_Name: heart_ventricle_right
   m_EditorClassIdentifier: 
   organPartName: heart_ventricle_right
-  filePath: Assets/Resources/Prefab/OrganLibrary/OrganParts/StandardGeneratedHeartParts/Prefabs/heart_ventricle_right.prefab
+  filePath: Assets/StreamingAssets/OrganLibrary/StandardGeneratedHeartParts/heart_ventricle_right.obj
