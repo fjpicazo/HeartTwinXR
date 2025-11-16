@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Threading;
 using UnityEngine;
@@ -39,13 +40,57 @@ public static class StreamingAssetExtractor
 
     /// <summary>
     /// Copies a file from StreamingAssets (relative path) to persistentDataPath if needed.
+    /// Automatically updates the persistent copy if the source file is newer.
     /// </summary>
     public static bool TryEnsureRelativeStreamingFile(string relativePath, out string persistentPath, bool overwrite = false)
     {
         persistentPath = GetPersistentPath(relativePath);
 
+        // Check if persistent file exists and compare timestamps if overwrite is not forced
+        // Note: Timestamp comparison only works on non-Android platforms where we can access files directly
+        bool needsUpdate = false;
+#if !(UNITY_ANDROID && !UNITY_EDITOR)
         if (!overwrite && File.Exists(persistentPath))
-            return true;
+        {
+            // Compare timestamps - only skip if persistent is newer or same age as source
+            string sourcePathForCheck = CombineStreamingPath(relativePath);
+            
+            if (File.Exists(sourcePathForCheck))
+            {
+                try
+                {
+                    DateTime sourceTime = File.GetLastWriteTime(sourcePathForCheck);
+                    DateTime persistentTime = File.GetLastWriteTime(persistentPath);
+                    
+                    if (persistentTime >= sourceTime)
+                    {
+                        // Persistent is up-to-date, skip copy
+                        return true;
+                    }
+                    // Source is newer, mark for update
+                    needsUpdate = true;
+                    Debug.Log($"StreamingAssetExtractor: Source file is newer, updating {relativePath}");
+                }
+                catch (Exception ex)
+                {
+                    // If timestamp comparison fails, log warning but proceed with copy
+                    Debug.LogWarning($"StreamingAssetExtractor: Failed to compare timestamps for {relativePath}: {ex.Message}. Proceeding with copy.");
+                    needsUpdate = true;
+                }
+            }
+            else
+            {
+                // Source doesn't exist, keep existing persistent file
+                return true;
+            }
+        }
+#endif
+        
+        // If source is newer, force overwrite
+        if (needsUpdate)
+        {
+            overwrite = true;
+        }
 
         try
         {

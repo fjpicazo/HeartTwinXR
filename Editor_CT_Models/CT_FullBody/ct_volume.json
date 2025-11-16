@@ -1,0 +1,29 @@
+{
+  "shape": [
+    233,
+    233,
+    223
+  ],
+  "order": "XYZ_Shape_ZYX_Bytes",
+  "spacing": [
+    1.5,
+    1.5,
+    1.5
+  ],
+  "hu_min": -1000.0,
+  "hu_max": 2000.0,
+  "dtype": "R8",
+  "ct_bounds": {
+    "min": [
+      -186.658203125,
+      -19.158203125,
+      51.5
+    ],
+    "max": [
+      161.341796875,
+      328.841796875,
+      384.5
+    ]
+  },
+  "note": "Bytes are in (Z,Y,X) order for Unity. Shape is (X,Y,Z)."
+}

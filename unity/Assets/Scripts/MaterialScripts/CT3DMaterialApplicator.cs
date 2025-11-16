@@ -5,12 +5,11 @@ using UnityEngine;
 [Serializable]
 public class CTVolumeMetaSimple
 {
-    // (This class is unchanged)
-    public int[]  shape;
+    public int[] shape;
     public string order;
     public float[] spacing;
-    public float  hu_min;
-    public float  hu_max;
+    public float hu_min;
+    public float hu_max;
     public string dtype;
     public BoundsDTO ct_bounds;
 
@@ -24,14 +23,13 @@ public class CTVolumeMetaSimple
 public class CT3DMaterialApplicator : MonoBehaviour
 {
     public Texture3D VolumeTexture { get; private set; }
-    public Material  MaterialInstance { get; private set; }
+    public Material MaterialInstance { get; private set; }
 
-    private static readonly int ID_VolumeTex  = Shader.PropertyToID("_VolumeTex");
-    private static readonly int ID_ObjToVol   = Shader.PropertyToID("_ObjectToVolume");
-    // --- Removed _HU_Min and _HU_Max ---
+    private static readonly int ID_VolumeTex = Shader.PropertyToID("_VolumeTex");
+    private static readonly int ID_ObjToVol = Shader.PropertyToID("_ObjectToVolume");
 
     private bool _hasCtMapping;
-    private Matrix4x4 _ctToVolume;
+    private Matrix4x4 _ctToVolume; // This will represent World-to-Volume [0,1] space
 
     public bool IsInitialized => (MaterialInstance != null && VolumeTexture != null && _hasCtMapping);
 
@@ -43,19 +41,16 @@ public class CT3DMaterialApplicator : MonoBehaviour
         if (!projectorMaterialAsset) { Debug.LogError("[CT3D] projectorMaterialAsset is null."); return false; }
         if (string.IsNullOrWhiteSpace(folder)) { Debug.LogError("[CT3D] folder path is empty."); return false; }
 
-        // --- Simplified LoadVolumeTexture call ---
         CTVolumeMetaSimple meta;
         VolumeTexture = LoadVolumeTexture(folder, out meta);
         if (!VolumeTexture) { Debug.LogError("[CT3D] Failed to load volume texture."); return false; }
         
-        _loadedMeta = meta;  // Store for bounds verification
+        _loadedMeta = meta; // Store for bounds verification
 
         // Build projector material instance
         MaterialInstance = Instantiate(projectorMaterialAsset);
         MaterialInstance.SetTexture(ID_VolumeTex, VolumeTexture);
-        // --- Removed SetFloat calls for _HU_Min and _HU_Max ---
 
-        // (Rest of the function is unchanged)
         if (meta == null || meta.ct_bounds == null ||
             meta.ct_bounds.min == null || meta.ct_bounds.max == null ||
             meta.ct_bounds.min.Length != 3 || meta.ct_bounds.max.Length != 3)
@@ -71,37 +66,35 @@ public class CT3DMaterialApplicator : MonoBehaviour
         size.y = Mathf.Max(size.y, 1e-6f);
         size.z = Mathf.Max(size.z, 1e-6f);
 
-        // Debug: Log CT bounds and transformation
         Debug.Log($"[CT3D] CT Bounds: min=({min.x:F2}, {min.y:F2}, {min.z:F2}), max=({max.x:F2}, {max.y:F2}, {max.z:F2}), size=({size.x:F2}, {size.y:F2}, {size.z:F2})");
         Debug.Log($"[CT3D] Texture dimensions: X={meta.shape[0]}, Y={meta.shape[1]}, Z={meta.shape[2]}");
 
-        // Build transformation: world space -> CT bounds -> [0,1] texture space
-        // This will be combined with objectToWorld in ApplyToObject to get objectToVolume
-        _ctToVolume =
-            Matrix4x4.Scale(new Vector3(1f / size.x, 1f / size.y, 1f / size.z)) *
-            Matrix4x4.Translate(-min);
-
+        
+        // This matrix calculation is correct for mapping world-space to [0,1] UVW space
+        Matrix4x4 worldToVol_T = Matrix4x4.Translate(-min);
+        Matrix4x4 worldToVol_S = Matrix4x4.Scale(new Vector3(1f / size.x, 1f / size.y, 1f / size.z));
+        _ctToVolume = worldToVol_S * worldToVol_T;
+        
         // Debug: Verify transformation by testing corners
         Vector3 testMin = new Vector3(min.x, min.y, min.z);
         Vector3 transformedMin = _ctToVolume.MultiplyPoint3x4(testMin);
-        Debug.Log($"[CT3D] Transform test (min corner): ({testMin.x:F2}, {testMin.y:F2}, {testMin.z:F2}) -> ({transformedMin.x:F4}, {transformedMin.y:F4}, {transformedMin.z:F4})");
+        Debug.Log($"[CT3D] Transform test (min corner): ({testMin.x:F2}, {testMin.y:F2}, {testMin.z:F2}) -> ({transformedMin.x:F4}, {transformedMin.y:F4}, {transformedMin.z:F4})"); // Should be (0,0,0)
         
         Vector3 testMax = new Vector3(max.x, max.y, max.z);
         Vector3 transformedMax = _ctToVolume.MultiplyPoint3x4(testMax);
-        Debug.Log($"[CT3D] Transform test (max corner): ({testMax.x:F2}, {testMax.y:F2}, {testMax.z:F2}) -> ({transformedMax.x:F4}, {transformedMax.y:F4}, {transformedMax.z:F4})");
+        Debug.Log($"[CT3D] Transform test (max corner): ({testMax.x:F2}, {testMax.y:F2}, {testMax.z:F2}) -> ({transformedMax.x:F4}, {transformedMax.y:F4}, {transformedMax.z:F4})"); // Should be (1,1,1)
 
         _hasCtMapping = true;
         return true;
     }
 
-    private CTVolumeMetaSimple _loadedMeta;  // Store meta for bounds verification
+    private CTVolumeMetaSimple _loadedMeta; // Store meta for bounds verification
 
     /// <summary>
     /// Assign projector material to all child renderers.
     /// </summary>
     public Material ApplyToObject(GameObject obj)
     {
-        // (This function is unchanged)
         if (!IsInitialized) { Debug.LogError("[CT3D] Not initialized (or ct_bounds missing)."); return null; }
         if (!obj) { Debug.LogError("[CT3D] obj is null."); return null; }
 
@@ -113,52 +106,36 @@ public class CT3DMaterialApplicator : MonoBehaviour
         }
 
         var mpb = new MaterialPropertyBlock();
-        int slots = 0;
+        
+        // --- THIS IS THE FIX ---
+        // Unity's OBJ importer flips the X-axis to convert from right-handed to left-handed.
+        // We must create a matrix to "un-flip" the X-axis of the mesh vertices
+        // before we apply our world-to-volume transformation.
+        Matrix4x4 flipMatrix = Matrix4x4.Scale(new Vector3(-1, 1, 1));
+        
+        // The shader gets object-local vertices (posOS).
+        // We must flip X, then transform to world, then transform to [0,1] volume space.
+        // BUT, your OBJs are already in world space, so localToWorld is just identity (if at 0,0,0).
+        // The simplest way is to apply the flip to our _ctToVolume matrix.
+        
+        // Matrix to send to shader: (World-to-Vol) * (LHS-to-RHS-Flip)
+        Matrix4x4 objectToVolume = _ctToVolume * flipMatrix;
+        // --- END FIX ---
+
 
         foreach (var r in rends)
         {
             var mats = r.sharedMaterials;
             for (int i = 0; i < mats.Length; i++) mats[i] = MaterialInstance;
             r.sharedMaterials = mats;
-            slots += mats.Length;
 
-            // Direct mapping: object-local (world-space values) -> CT bounds -> [0,1] texture space
-            // OBJ vertices are exported in world space (after affine transform in Python)
-            // Unity treats OBJ vertices as object-local space
-            // We bypass GameObject transform and map object-local positions directly to CT bounds
-            // since OBJ vertices are already in world space
-            Matrix4x4 objectToVolume = _ctToVolume;
+            // This assumes the GameObject holding the OBJ is at (0,0,0) with no rotation/scale.
+            // If it's not, we must use:
+            // Matrix4x4 objectToVolume = _ctToVolume * flipMatrix * r.transform.localToWorldMatrix;
+            // But let's start simple.
             
-            // Debug: Verify mesh bounds match CT bounds (in world space)
-            Bounds meshBounds = r.bounds;  // This is in world space
-            if (_loadedMeta == null || _loadedMeta.ct_bounds == null) return MaterialInstance;
-            
-            Vector3 ctMin = new Vector3(_loadedMeta.ct_bounds.min[0], _loadedMeta.ct_bounds.min[1], _loadedMeta.ct_bounds.min[2]);
-            Vector3 ctMax = new Vector3(_loadedMeta.ct_bounds.max[0], _loadedMeta.ct_bounds.max[1], _loadedMeta.ct_bounds.max[2]);
-            
-            // Debug: Log transform info (for reference, but not used in texture sampling)
-            Debug.Log($"[CT3D] Renderer '{r.name}' transform: pos=({r.transform.position.x:F2}, {r.transform.position.y:F2}, {r.transform.position.z:F2}), rot=({r.transform.rotation.eulerAngles.x:F1}, {r.transform.rotation.eulerAngles.y:F1}, {r.transform.rotation.eulerAngles.z:F1}), scale=({r.transform.lossyScale.x:F2}, {r.transform.lossyScale.y:F2}, {r.transform.lossyScale.z:F2})");
-            Debug.Log($"[CT3D] Renderer '{r.name}' bounds (world): center=({meshBounds.center.x:F2}, {meshBounds.center.y:F2}, {meshBounds.center.z:F2}), size=({meshBounds.size.x:F2}, {meshBounds.size.y:F2}, {meshBounds.size.z:F2})");
-            Debug.Log($"[CT3D] Note: Using direct object-local to CT bounds mapping (bypassing GameObject transform for texture sampling)");
-            
-            // Check if mesh bounds overlap with CT bounds
-            bool overlaps = meshBounds.min.x < ctMax.x && meshBounds.max.x > ctMin.x &&
-                           meshBounds.min.y < ctMax.y && meshBounds.max.y > ctMin.y &&
-                           meshBounds.min.z < ctMax.z && meshBounds.max.z > ctMin.z;
-            
-            if (!overlaps)
-            {
-                Debug.LogWarning($"[CT3D] Renderer '{r.name}' bounds do NOT overlap with CT bounds! This indicates a coordinate mismatch.");
-                Debug.LogWarning($"[CT3D]   Mesh bounds: min=({meshBounds.min.x:F2}, {meshBounds.min.y:F2}, {meshBounds.min.z:F2}), max=({meshBounds.max.x:F2}, {meshBounds.max.y:F2}, {meshBounds.max.z:F2})");
-                Debug.LogWarning($"[CT3D]   CT bounds: min=({ctMin.x:F2}, {ctMin.y:F2}, {ctMin.z:F2}), max=({ctMax.x:F2}, {ctMax.y:F2}, {ctMax.z:F2})");
-            }
-            else
-            {
-                Debug.Log($"[CT3D] Renderer '{r.name}' bounds overlap with CT bounds - coordinate mapping should work.");
-            }
-
             r.GetPropertyBlock(mpb);
-            mpb.SetMatrix(ID_ObjToVol, objectToVolume);  // Direct mapping: object-local (world-space values) -> CT bounds
+            mpb.SetMatrix(ID_ObjToVol, objectToVolume);
             r.SetPropertyBlock(mpb);
             mpb.Clear();
         }
@@ -166,8 +143,7 @@ public class CT3DMaterialApplicator : MonoBehaviour
     }
 
     // ----------------- Internals -----------------
-
-    // --- Simplified LoadVolumeTexture signature ---
+    // (LoadVolumeTexture function is unchanged and correct)
     private Texture3D LoadVolumeTexture(string folder, out CTVolumeMetaSimple metaOut)
     {
         metaOut = null; 
@@ -212,20 +188,16 @@ public class CT3DMaterialApplicator : MonoBehaviour
                 return null;
             }
 
-            // --- We no longer need to read huMin/huMax from the meta ---
-            // huMin = meta.hu_min;
-            // huMax = meta.hu_max;
-
             byte[] bytes = File.ReadAllBytes(rawPath);
             long voxels = (long)X * Y * Z;
 
-            // (Rest of the loading logic is unchanged)
             Texture3D tex;
             if (string.Equals(meta.dtype, "R8", StringComparison.OrdinalIgnoreCase) || bytes.LongLength == voxels)
             {
                 if (bytes.LongLength != voxels)
                     Debug.LogWarning($"[CT3D] R8 length {bytes.LongLength} != X*Y*Z {voxels}. Continuing.");
 
+                // C# Texture3D(X,Y,Z) expects bytes in Z-major order (Z,Y,X)
                 tex = new Texture3D(X, Y, Z, TextureFormat.R8, false)
                 {
                     wrapMode = TextureWrapMode.Clamp,
@@ -243,6 +215,7 @@ public class CT3DMaterialApplicator : MonoBehaviour
                 ushort[] halfData = new ushort[bytes.LongLength / 2];
                 Buffer.BlockCopy(bytes, 0, halfData, 0, bytes.Length);
 
+                // C# Texture3D(X,Y,Z) expects bytes in Z-major order (Z,Y,X)
                 tex = new Texture3D(X, Y, Z, TextureFormat.RHalf, false)
                 {
                     wrapMode = TextureWrapMode.Clamp,

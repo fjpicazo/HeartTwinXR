@@ -29,12 +29,6 @@ public class RuntimeCtScanLoader : MonoBehaviour
         string fullPath = ResolveModelsPath();
         Debug.Log($"🔍 Looking for CT models in: {fullPath}");
 
-        if (!Directory.Exists(fullPath))
-        {
-            Debug.LogWarning($"⚠️ Models folder not found: {fullPath}");
-            return;
-        }
-
         // ✅ Build dynamic organ groups from subfolders
         BuildRuntimeOrganLibrary(fullPath);
     }
@@ -143,11 +137,15 @@ public class RuntimeCtScanLoader : MonoBehaviour
         string buildRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
         string fullPath = Path.Combine(buildRoot, buildModelsFolder);
 #elif UNITY_ANDROID
-        string fullPath = Path.Combine("/storage/emulated/0", androidModelsFolder);
+        string fullPath = Path.Combine(Application.persistentDataPath, androidModelsFolder);
 #else
         string fullPath = Application.dataPath;
 #endif
-
+        //Ensure folder exists (safe even if it already exists)
+        if (!Directory.Exists(fullPath))
+        {
+            Directory.CreateDirectory(fullPath);
+        }
         Debug.Log($"🔍 Looking for models at: {fullPath}, Exists? {Directory.Exists(fullPath)}");
         return fullPath;
     }
