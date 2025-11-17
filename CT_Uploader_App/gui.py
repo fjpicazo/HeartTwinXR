@@ -181,42 +181,66 @@ def _check_affine_alignment(nifti_path, reference_affine=None):
 # --------------------------------------------------------------
 def browse_nifti_file():
     """Browse for a single .nii or .nii.gz file and process it."""
-    path = filedialog.askopenfilename(
-        title="Select NIfTI file",
-        filetypes=[("NIfTI files", "*.nii.gz *.nii"), ("All files", "*.*")]
-    )
-    if not path:
-        return
-    if not path.lower().endswith((".nii", ".nii.gz")):
-        messagebox.showerror("Error", "Please select a .nii or .nii.gz file.")
-        return
+    try:
+        # macOS-compatible filetypes format - separate extensions into individual tuples
+        path = filedialog.askopenfilename(
+            title="Select NIfTI file",
+            filetypes=[
+                ("NIfTI files", "*.nii.gz"),
+                ("NIfTI files", "*.nii"),
+                ("All files", "*.*")
+            ]
+        )
+        # Normalize path and check if it's a valid string (not empty tuple or None)
+        if not path or not isinstance(path, str) or not path.strip():
+            return
+        
+        # Normalize the path for cross-platform compatibility
+        path = os.path.normpath(path)
+        
+        if not path.lower().endswith((".nii", ".nii.gz")):
+            messagebox.showerror("Error", "Please select a .nii or .nii.gz file.")
+            return
 
-    name = os.path.splitext(os.path.basename(path))[0].replace(".nii","")
-    export = get_export_folder(name)
-    os.makedirs(export, exist_ok=True)
-    
-    clear_export_folder(export)
-    
-    out_txt = os.path.join(export, "classifier_results.txt")
+        name = os.path.splitext(os.path.basename(path))[0].replace(".nii","")
+        export = get_export_folder(name)
+        os.makedirs(export, exist_ok=True)
+        
+        clear_export_folder(export)
+        
+        out_txt = os.path.join(export, "classifier_results.txt")
 
-    run_in_background(nifti_path=path, export_folder=export, classifier_output_path=out_txt)
+        run_in_background(nifti_path=path, export_folder=export, classifier_output_path=out_txt)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        messagebox.showerror("Error", f"Failed to open file dialog:\n{e}")
 
 def browse_dicom_folder():
     """Browse for a folder of DICOM files, convert it, and process it."""
-    path = filedialog.askdirectory(title="Select Folder Containing DICOM Files")
-    if not path:
-        return
+    try:
+        path = filedialog.askdirectory(title="Select Folder Containing DICOM Files")
+        # Normalize path and check if it's a valid string (not empty tuple or None)
+        if not path or not isinstance(path, str) or not path.strip():
+            return
+        
+        # Normalize the path for cross-platform compatibility
+        path = os.path.normpath(path)
 
-    name = os.path.basename(os.path.normpath(path))
-    export = get_export_folder(name)
-    os.makedirs(export, exist_ok=True)
-    
-    clear_export_folder(export)
-    
-    out_txt = os.path.join(export, "classifier_results.txt")
-    
-    # Pass the DICOM path. The worker thread will handle conversion.
-    run_in_background(dicom_path=path, export_folder=export, classifier_output_path=out_txt)
+        name = os.path.basename(path)
+        export = get_export_folder(name)
+        os.makedirs(export, exist_ok=True)
+        
+        clear_export_folder(export)
+        
+        out_txt = os.path.join(export, "classifier_results.txt")
+        
+        # Pass the DICOM path. The worker thread will handle conversion.
+        run_in_background(dicom_path=path, export_folder=export, classifier_output_path=out_txt)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        messagebox.showerror("Error", f"Failed to open folder dialog:\n{e}")
 
 def run_in_background(nifti_path=None, dicom_path=None, export_folder=None, classifier_output_path=None):
     nifti_btn.config(state="disabled")
@@ -356,6 +380,17 @@ def main():
     root = tk.Tk()
     root.title(APP_TITLE)
     root.geometry("400x300") # Made window taller for new button
+    
+    # macOS-specific: Ensure window is fully initialized before showing dialogs
+    # This prevents NSInvalidArgumentException issues
+    if sys.platform == 'darwin':
+        root.update_idletasks()
+        root.lift()
+        try:
+            root.attributes('-topmost', True)
+            root.after_idle(lambda: root.attributes('-topmost', False))
+        except:
+            pass  # attributes may not be available on all tkinter versions
 
     tk.Label(root, text="Upload CT Scan").pack(pady=(10, 0))
     tk.Label(root, text="(Select .nii.gz file OR DICOM folder)").pack(pady=(0, 10))
