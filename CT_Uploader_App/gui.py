@@ -82,12 +82,16 @@ def run_dcm2niix(dicom_folder, output_folder):
     ]
     
     # Hide console window on Windows
-    creation_flags = 0
+    subprocess_kwargs = {
+        'check': True,
+        'capture_output': True,
+        'text': True
+    }
     if os.name == 'nt':
-        creation_flags = subprocess.CREATE_NO_WINDOW
+        subprocess_kwargs['creationflags'] = subprocess.CREATE_NO_WINDOW
 
     try:
-        result = subprocess.run(cmd, check=True, capture_output=True, text=True, creationflags=creation_flags)
+        result = subprocess.run(cmd, **subprocess_kwargs)
         print("✅ dcm2niix stdout:", result.stdout)
         if result.stderr:
             print("⚠️ dcm2niix stderr:", result.stderr)
