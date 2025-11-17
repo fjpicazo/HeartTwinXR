@@ -182,14 +182,10 @@ def _check_affine_alignment(nifti_path, reference_affine=None):
 def browse_nifti_file():
     """Browse for a single .nii or .nii.gz file and process it."""
     try:
-        # macOS-compatible filetypes format - separate extensions into individual tuples
+        # Use a minimal open dialog to avoid macOS Tcl/Tk issues with filetype lists
         path = filedialog.askopenfilename(
             title="Select NIfTI file",
-            filetypes=[
-                ("NIfTI files", "*.nii.gz"),
-                ("NIfTI files", "*.nii"),
-                ("All files", "*.*")
-            ]
+            initialdir=os.path.expanduser("~")
         )
         # Normalize path and check if it's a valid string (not empty tuple or None)
         if not path or not isinstance(path, str) or not path.strip():
@@ -219,7 +215,8 @@ def browse_nifti_file():
 def browse_dicom_folder():
     """Browse for a folder of DICOM files, convert it, and process it."""
     try:
-        path = filedialog.askdirectory(title="Select Folder Containing DICOM Files")
+        # include an initialdir for convenience but avoid passing parent
+        path = filedialog.askdirectory(title="Select Folder Containing DICOM Files", initialdir=os.path.expanduser("~"))
         # Normalize path and check if it's a valid string (not empty tuple or None)
         if not path or not isinstance(path, str) or not path.strip():
             return
