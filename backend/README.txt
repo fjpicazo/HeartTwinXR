@@ -3,19 +3,6 @@
 ---------------------------------
 
 backend/
-├─ api/                               # thin controllers/blueprints
-│  ├─ uploads.py                      # POST /upload – receive .nii/.nii.gz
-│  ├─ status.py                       # GET /jobs – return queued/running/done/error
-│  ├─ results.py                      # GET /organs – stream mesh (e.g., heart.glb)
-│  ├─ main.py                         # Flask app entry
-│  ├─ pipeline.py                     # upload → segment → (mesh export)
-│  ├─ cleanup.py                      # Dev utils to clear temp/runtime
-│  └─ test_api.py                     # Local smoke tests for endpoints
-│
-├─ data/                              # Reference/sample data
-│  ├─ heart_jpegs/                    # Example images (e.g. Normal/Sick)
-│  ├─ heart_niigz/                    # Example NIfTI volumes
-│  └─ totalSegmentator_*/             # Sample case folders
 │
 ├─ models/                            # Trained or preloaded AI models
 │  ├─ totalSegmentator.pt             # TotalSegmentator model weights
