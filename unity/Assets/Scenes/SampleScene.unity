@@ -4158,7 +4158,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   apiUrl: http://localhost:5000
-  geminiApiKey: AIzaSyCR1poNLmLzVDhEvcaCrXV_Kl6VitSKV-8
+  geminiApiKey: 
   geminiModel: gemini-2.5-flash
   systemInstruction: You are Heart Buddy, an AI expert in heart anatomy and congenital
     defects. Explain concepts clearly for use in medical education and VR simulation.
