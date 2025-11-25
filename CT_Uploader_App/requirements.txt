@@ -1,5 +1,21 @@
-nibabel
-scikit-image
-trimesh
-tk
-numpy
+# Core dependencies for CT Uploader App
+nibabel>=5.0.0
+numpy>=1.21.0
+scikit-image>=0.19.0
+scipy>=1.7.0
+trimesh>=3.10.0
+
+# CT Segmentation
+totalsegmentator>=1.5.0
+
+# AI/ML Frameworks
+keras>=2.12.0
+torch>=2.0.0
+
+# Mesh Processing
+xatlas>=0.1.0
+
+# DICOM Conversion
+dcm2niix
+
+# Note: tkinter is included with Python, no installation needed
