@@ -8,6 +8,11 @@ This project combines medical imaging, AI classification, and VR visualization t
 
 **For Specific Design reasoning and architecture please look through section 23 and 24 specifically in our final senior design document
 
+
+## Training Data
+We utilized this training dataset for our classifier
+https://www.kaggle.com/datasets/xiaoweixumedicalai/imagechd?resource=download&select=ImageCHD_dataset.change2zip
+
 ## Project Structure
 
 ```
