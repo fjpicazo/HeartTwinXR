@@ -12,3 +12,17 @@ venv/
 
 # Unity/IDE auto-generated project files
 unity/**/*.csproj
+Library/
+Temp/
+Obj/
+Build/
+Builds/
+Logs/
+UserSettings/
+.DS_Store
+.ipynb_checkpoints/
+*.csproj
+*.sln
+*.user
+.env
+secrets/
